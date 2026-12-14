@@ -1,50 +1,82 @@
+import random
 import unittest
-from dataclasses import replace
-from types import SimpleNamespace
+from unittest.mock import patch
 
-from ..client.worker import GameWorker
+from ..constants import Rac5Traps
 from ..core import address_maps
-from ..core.native_runtime import NativeRuntime
-from ..core.patches import PatchOptions
-from ..core.skins import Skin, SkinInventory
+from ..core.skins import MODEL_ID_SAVE_ADDRESS, MODEL_IDS, Skin, SkinInventory
+from ..core.traps import activate_trap
 from .test_native_patches import Memory
 
 
-class SkinsCommandTests(unittest.TestCase):
-    def test_toggling_requests_a_fresh_level(self):
-        for enabled in (False, True):
-            self.check_reload(enabled)
+class SkinInventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.memory = Memory()
+        self.skin = SkinInventory(self.memory)
 
-    def check_reload(self, enabled):
-        memory = Memory()
-        planet = SimpleNamespace(is_ready=True, starting_planet_id=None)
-        runtime = NativeRuntime(memory, SimpleNamespace(planet=planet, native_plan=None),
-                                lambda _: None, lambda _: None, patch_options=PatchOptions(vendor=False, skins=enabled))
-        runtime.enabled = True
-        runtime.module = 1
-        runtime.starting_planet.service = lambda _: None
-        runtime.gate.arm = lambda: None
-        runtime.gate.held_module = lambda: None
-        memory.write_int32(runtime.gate.STATE, 6)
-        memory.write_int32(address_maps.NEW_PLANET_START_LOAD_ADDR, 0xFFFFFFFF)
-        runtime.patch_options = replace(runtime.patch_options, skins=not enabled)
-        self.assertTrue(runtime.tick())
-        self.assertEqual(memory.read_int32(address_maps.NEW_PLANET_START_LOAD_ADDR), 1)
+    def test_set_writes_menu_and_model_bytes(self):
+        self.skin.set(Skin.TRASH_RATCHET)
+        self.assertEqual(self.skin.unlocked, 0x7F)
+        self.assertEqual(self.skin.equipped, Skin.TRASH_RATCHET.equip_id)
+        self.assertEqual(self.memory.read_int8(MODEL_ID_SAVE_ADDRESS), 6)
 
-    def test_off_equips_default_and_on_restores_patch(self):
-        memory = Memory()
-        skin = SkinInventory(memory)
-        skin.set(Skin.TUXEDO_RATCHET)
-        worker = GameWorker.__new__(GameWorker)
-        worker.pine_connected = True
-        worker._wiring = SimpleNamespace(native=SimpleNamespace(patch_options=PatchOptions()), skin=skin)
-        worker._multiplayer_skins_override = None
-        worker._set_skin_patch(False)
-        self.assertFalse(worker._wiring.native.patch_options.skins)
-        self.assertFalse(worker._wiring.native.patch_options.multiplayer_skins)
-        self.assertEqual(skin.equipped, Skin.DEFAULT.equip_id)
-        self.assertEqual(skin.get(), Skin.DEFAULT)
-        worker._set_skin_patch(True)
-        self.assertTrue(worker._wiring.native.patch_options.skins)
-        self.assertTrue(worker._wiring.native.patch_options.multiplayer_skins)
-        self.assertEqual(skin.get(), Skin.DEFAULT)
+    def test_choice_waits_for_the_game_then_survives_a_save_load(self):
+        self.skin.choose_by_option(Skin.PIRATE_RATCHET.equip_id)
+        self.assertFalse(self.memory.writes)
+        self.skin.setup()
+        self.skin.equipped = Skin.DEFAULT.equip_id  # A memory-card load replaces the byte.
+        self.skin.planet_ready()
+        self.assertEqual(self.skin.get(), Skin.PIRATE_RATCHET)
+
+    def test_menu_choice_is_kept_after_the_first_planet_load(self):
+        self.skin.set(Skin.PIRATE_RATCHET)
+        self.skin.planet_ready()
+        self.skin.equipped = Skin.HIRO_RATCHET.equip_id
+        self.skin.planet_ready()
+        self.assertEqual(self.skin.get(), Skin.HIRO_RATCHET)
+
+    def test_patch_supplied_skin_ids_are_left_alone(self):
+        self.skin.equipped = 15
+        self.skin.planet_ready()
+        self.assertEqual(self.skin.equipped, 15)
+        self.assertEqual(self.skin.get(), Skin.DEFAULT)
+
+    def install_pnach(self):
+        buffer = 0x1104400
+        self.memory.write_int32(address_maps.HERO_BUFFER_POINTER, buffer)
+        self.memory.write_int32(address_maps.HERO_DESCRIPTORS_POINTER, buffer + 0x74800)
+
+    def rolls(self, count=200):
+        rng = random.Random(5)
+        results = []
+        for _ in range(count):
+            before = self.skin.equipped
+            choice = self.skin.randomize(rng)
+            self.assertNotEqual(choice, before)
+            self.assertEqual(self.skin.equipped, choice)
+            self.assertEqual(self.memory.read_int8(MODEL_ID_SAVE_ADDRESS), MODEL_IDS[choice])
+            results.append(choice)
+        return set(results)
+
+    def test_random_skin_without_pnach_uses_single_player_skins(self):
+        self.assertFalse(self.skin.multiplayer_skins_installed())
+        self.assertEqual(self.rolls(), set(range(len(Skin))))
+
+    def test_random_skin_with_pnach_includes_multiplayer_skins(self):
+        self.install_pnach()
+        self.assertTrue(self.skin.multiplayer_skins_installed())
+        self.assertEqual(self.rolls(), set(range(len(MODEL_IDS))))
+
+    def test_random_skin_survives_the_next_planet_load(self):
+        choice = self.skin.randomize(random.Random(1))
+        self.skin.equipped = Skin.DEFAULT.equip_id  # A memory-card load replaces the byte.
+        self.skin.planet_ready()
+        self.assertEqual(self.skin.equipped, choice)
+
+    def test_skin_change_trap_waits_for_gameplay(self):
+        with patch("worlds.rac_size_matters.core.traps.traps_ready", return_value=False):
+            activate_trap(self.memory, Rac5Traps.TRAP_SKIN_CHANGE, skins=self.skin)
+        self.assertFalse(self.memory.writes)
+        with patch("worlds.rac_size_matters.core.traps.traps_ready", return_value=True):
+            activate_trap(self.memory, Rac5Traps.TRAP_SKIN_CHANGE, skins=self.skin)
+        self.assertNotEqual(self.skin.equipped, Skin.DEFAULT.equip_id)

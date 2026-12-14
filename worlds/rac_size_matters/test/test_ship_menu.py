@@ -42,7 +42,7 @@ class ShipMenuTests(unittest.TestCase):
         for fixture in SHIP_FIXTURES:
             with self.subTest(fixture=fixture):
                 memory, plan = self.prepare(fixture)
-                loop, tail, _, route = (edit.address for edit in plan.edits[:4])
+                loop, _tail, _, route = (edit.address for edit in plan.edits[:4])
                 call = lambda address: (memory.read_int32(address) & 0x3FFFFFF) << 2
                 unlock, group, name, add = [call(loop + offset) for offset in (4, 44, 56, 96)]
                 setter = call(route + 36)

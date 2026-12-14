@@ -20,6 +20,7 @@ except ImportError:
     DYNAMIC_PINE_VERSION = None
 from CommonClient import logger
 
+from ..constants.options import Rac5Options
 from ..locations import ALL_LOCATIONS
 from ..world import RACSizeMatterWorld
 from . import protocol
@@ -47,8 +48,6 @@ class RACContext(CommonContext):
         self._worker_state: dict[str, tuple] = {}
         self._stored_for_worker: dict[str, Any] = {}
 
-    # --- Worker lifecycle ---
-
     def start_worker(self) -> None:
         self._worker.start(asyncio.get_running_loop())
         for message in self._worker_state.values():
@@ -69,7 +68,7 @@ class RACContext(CommonContext):
         self._worker.send(message)
 
     def _on_worker_exit(self, exitcode: int | None) -> None:
-        logger.warning(f"[RAC] The PCSX2 worker stopped (exit code {exitcode}). Use /reconnect to restart it.")
+        logger.warning(f"[RAC] The PCSX2 worker stopped (exit code {exitcode}). Use /connect_rac5 to restart it.")
 
     def _on_worker_message(self, message: tuple) -> None:
         kind, *args = message
@@ -100,23 +99,17 @@ class RACContext(CommonContext):
             asyncio.create_task(self._update_link_tag(*args))
         elif kind == protocol.UPDATE_LINK_TAGS:
             asyncio.create_task(self._update_link_tags(args[0]))
-        elif kind == protocol.GUI_ERROR:
-            self._messagebox_connection_loss = self.gui_error(args[0], ConnectionError(args[0]))
         else:
             logger.warning(f"[RAC] Unknown worker message {kind!r}")
 
-    # --- AP connection ---
-
     def _dynamic_pine_port(self) -> int | None:
-        """Resolve the PCSX2 port Dynamic Pine assigned this instance. Gated on launched_via_hub(),
-        not just self.auth, so a stale hub-launched port never leaks into a manual launch."""
+        """PCSX2 port Dynamic Pine assigned this instance, only when launched from the hub."""
         if not self.auth or not dynamicpine_loaded or not launched_via_hub():
             return None
         return get_pine_port(GAME_NAME, self.auth)
 
     def _dynamic_pine_auth(self) -> None:
-        """Pre-fills auth from the slot name the hub's /launch command was given, so it matches
-        what _dynamic_pine_port() later looks the PCSX2 instance's port up under."""
+        """Pre-fill auth with the hub's /launch slot name, which also keys the Dynamic Pine port."""
         if self.auth or not dynamicpine_loaded:
             return
         if not launched_via_hub():
@@ -164,6 +157,15 @@ class RACContext(CommonContext):
 
         if cmd == "Connected":
             self.slot_data = args.get("slot_data", {})
+            seed_version = self.slot_data.get(Rac5Options.WORLD_VERSION)
+            client_version = RACSizeMatterWorld.world_version.as_simple_string()
+            if seed_version != client_version:
+                logger.error(
+                    f"[RAC] This seed was generated with the {GAME_NAME} apworld v{seed_version or 'unknown'}, "
+                    f"but this client is v{client_version}. Install apworld v{seed_version or 'unknown'} to play it."
+                )
+                asyncio.create_task(self.disconnect())
+                return
             self.vendor_scouts.rewards.clear()
             self._stored_for_worker.clear()
             self._worker_state.clear()
@@ -208,7 +210,7 @@ class RACContext(CommonContext):
             receiver_game = self.slot_info[receiving].game if receiving in self.slot_info else self.game
             item_name = self.item_names[receiver_game].get(args["item"].item, "???")
             player_name = self.player_names.get(receiving, f"Player {receiving}")
-            self._to_worker((protocol.ITEM_SENT, item_name, player_name))
+            self._to_worker((protocol.ITEM_SENT, item_name, player_name, bool(args["item"].flags & 4)))
 
     async def shutdown(self) -> None:
         await asyncio.to_thread(self._worker.stop)

@@ -37,7 +37,7 @@ class TreehouseOptionsTests(unittest.TestCase):
         for enabled in (0, 1):
             for skill_points in (0, 1, 2):
                 with self.subTest(enabled=enabled, skill_points=skill_points):
-                    values = dict(enable_hig_treehouse=enabled, skill_points=skill_points)
+                    values = {"enable_hig_treehouse": enabled, "skill_points": skill_points}
                     options = RACSizeMatterOptions(**{
                         name: cls.from_any(values.get(name, cls.default))
                         for name, cls in RACSizeMatterOptions.type_hints.items()
@@ -50,8 +50,8 @@ class TreehouseOptionsTests(unittest.TestCase):
             for clank in (0, 1, 2):
                 for gadgetbot in (False, True):
                     with self.subTest(enabled=enabled, clank=clank, gadgetbot=gadgetbot):
-                        values = dict(enable_hig_treehouse=enabled, clank_challenges=clank,
-                                      clank_challenge_groups={"Gadgetbot"} if gadgetbot else set())
+                        values = {"enable_hig_treehouse": enabled, "clank_challenges": clank,
+                                  "clank_challenge_groups": {"Gadgetbot"} if gadgetbot else set()}
                         options = RACSizeMatterOptions(**{
                             name: cls.from_any(values.get(name, cls.default))
                             for name, cls in RACSizeMatterOptions.type_hints.items()
@@ -71,8 +71,8 @@ class TreehouseOptionsTests(unittest.TestCase):
     def test_grindrail_option_combinations(self):
         for enabled in (0, 1):
             for shrink in (0, 1, 2):
-                values = dict(enable_hig_treehouse=enabled, shrink_ray_options=shrink,
-                              clank_challenge_groups=set())
+                values = {"enable_hig_treehouse": enabled, "shrink_ray_options": shrink,
+                          "clank_challenge_groups": set()}
                 options = RACSizeMatterOptions(**{
                     name: cls.from_any(values.get(name, cls.default))
                     for name, cls in RACSizeMatterOptions.type_hints.items()
@@ -103,6 +103,11 @@ class TestTreehouseEnabled(RACSizeMatterTestBase):
         self.multiworld.re_gen_passthrough = {self.world.game: slot}
         setup_options_from_slot_data(self.world)
         self.assertTrue(self.world.options.enable_hig_treehouse)
+
+
+class TestTreehouseGrindrailLogic(RACSizeMatterTestBase):
+    # Random starting gadgets can already include the Shrink Ray.
+    options = {"enable_hig_treehouse": 1, "starting_gadgets": 0}
 
     def test_grindrail_requires_shrink_ray(self):
         from ..constants import Rac5Gadgets
@@ -250,9 +255,10 @@ class TreehouseRuntimeTests(unittest.TestCase):
                 fixture = json.loads((Path(__file__).parent / "fixtures/treehouse_turret_us.json").read_text())
                 grind = json.loads((Path(__file__).parent / "fixtures/treehouse_grindrail_us.json").read_text())
                 preview = json.loads((Path(__file__).parent / "fixtures/ship_preview_us.json").read_text())["treehouse"]
-                for address, data in [*fixture["segments"], *fixture["menu_segments"], *preview["segments"], *grind["segments"]]:
+                segments = [*fixture["segments"], *fixture["menu_segments"], *preview["segments"], *grind["segments"]]
+                for address, data in segments:
                     memory.data[address:address + len(data) // 2] = bytes.fromhex(data)
-                for address, raw in relocated_references(FIXTURES['us'], FIXTURES['us']['relocation_delta']):
+                for address, raw in relocated_references(FIXTURES["us"], FIXTURES["us"]["relocation_delta"]):
                     memory.data[address:address + len(raw)] = raw
                 runtime = NativeRuntime.__new__(NativeRuntime)
                 runtime.pine = memory
@@ -262,6 +268,7 @@ class TreehouseRuntimeTests(unittest.TestCase):
                 old_shrink._validate.side_effect = RuntimeError("Previous overlay was unloaded")
                 runtime.shrink_ray = SimpleNamespace(plan=old_shrink, planet=8)
                 runtime._treehouse_unlocked = True
+                runtime.planet_summary = None
                 runtime.checked = {Rac5ShrinkRayGrindrail.HIG_TREEHOUSE_GRINDRAIL}
                 runtime.allowed_locations = runtime.checked if enabled else set()
                 runtime._prepare(24, 0xD00000)
@@ -279,12 +286,13 @@ class TreehouseRuntimeTests(unittest.TestCase):
                 runtime.enabled = True
                 runtime.starting_planet = Mock()
                 runtime.vendor.planet.starting_planet_id = None
-                runtime.gate = Mock(STATE=0x1000)
+                runtime.gate = Mock(STATE=0x1000, TARGET=0x1004)
                 runtime.gate.armed = False
                 runtime.gate.held_module.return_value = None
                 runtime._released = False
                 runtime._poll = Mock()
                 memory.write_int32(runtime.gate.STATE, 6)
+                memory.write_int32(runtime.gate.TARGET, 24)  # In a level, not the frontend.
                 memory.write_int32(address_maps.CURRENT_PLANET_ADDRESS, 24)
                 memory.write_int32(address_maps.NEW_PLANET_START_LOAD_ADDR, 0xFFFFFFFF)
                 for _ in range(3):
@@ -298,7 +306,8 @@ class TreehouseRuntimeTests(unittest.TestCase):
         memory.data[0xD00000:0x1100000] = bytes(0x400000)
         fixture = json.loads((Path(__file__).parent / "fixtures/treehouse_turret_us.json").read_text())
         preview = json.loads((Path(__file__).parent / "fixtures/ship_preview_us.json").read_text())["treehouse"]
-        for address, data in [*fixture["menu_segments"], *preview["segments"], fixture["title_segment"], fixture["title_table"]]:
+        segments = [*fixture["menu_segments"], *preview["segments"], fixture["title_segment"], fixture["title_table"]]
+        for address, data in segments:
             memory.data[address:address + len(data) // 2] = bytes.fromhex(data)
         plan = ship_menu.prepare(memory, code_start=0xD00000, code=memory.read_bytes(0xD00000, 0x400000))
         loop = plan.edits[0].address
@@ -350,6 +359,7 @@ class TreehouseGrindrailTests(unittest.TestCase):
         runtime.pine, runtime.treehouse_grindrail = memory, plan
         runtime.balance_callback = runtime.connection_warning = None
         runtime.presentation = runtime.pickup = runtime.armour = runtime.toast = None
+        runtime.ship_menu = runtime.planet_summary = runtime.reward_menus = None
         runtime.vendor = SimpleNamespace(planet=SimpleNamespace(is_ready=False), native_plan=None)
         name = Rac5ShrinkRayGrindrail.HIG_TREEHOUSE_GRINDRAIL
         runtime.checked, runtime.allowed_locations = set(), {name}

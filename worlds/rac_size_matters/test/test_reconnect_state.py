@@ -8,12 +8,13 @@ from ..core.armour import ArmourInventory, ArmourPiece, ArmourSnapshot
 from ..core.core import Core
 from ..core.save_data import RAC5SaveData
 from ..core.weapons import WeaponInventory
+from ..pypine import Pine
 
 
 def context():
     ctx = GameWorker.__new__(GameWorker)
     ctx.slot, ctx.team = 1, 0
-    ctx.pine_connected = True
+    ctx.is_connected_to_game = True
     ctx._save_data_received = False
     ctx._items_received_ready = True
     ctx._weapon_state_restored = False
@@ -44,14 +45,12 @@ class ReconnectStateTests(unittest.TestCase):
         core.planet.weapons._prev_experience = {"Lacerator": 100}
         core.native.enabled = True
         core.native.checked = {"already checked"}
-        core.native.skin = Mock()
         core.native.close = Mock(side_effect=RuntimeError("Native code changed at 0xdcd7ac"))
         old_native = core.native
         core.select_game(address_maps.GAME_ID, reset_connection=True)
         old_native.close.assert_not_called()
         pine.assert_not_called()
         self.assertEqual(pine.mock_calls, [])
-        self.assertIsNone(core.native.skin)
         self.assertIsNone(core.native.module)
         self.assertTrue(core.native.enabled)
         self.assertEqual(core.native.checked, {"already checked"})
@@ -91,9 +90,9 @@ class ReconnectStateTests(unittest.TestCase):
         ctx._try_restore_weapon_state(force=True)
         ctx._wiring.planet.weapons.restore_levels.assert_called_once_with({"Lacerator": 3})
 
-    def test_old_save_migrates_levels_and_discards_experience(self):
+    def test_invalid_saved_levels_are_dropped(self):
         data = RAC5SaveData.from_dict({"weapon_state": {
-            "Lacerator": [3, 12345], "RYNO": 99, "unknown": 2, "Scorcher": "bad"}})
+            "Lacerator": 3, "RYNO": 99, "unknown": 2, "Scorcher": "bad"}})
         self.assertEqual(data.to_dict()["weapon_state"], {"Lacerator": 3})
 
     def test_wipe_restore_leaves_experience_and_rebaselines_levels(self):
@@ -177,28 +176,58 @@ class PersistLevelTests(unittest.IsolatedAsyncioTestCase):
         ctx._wiring.planet.weapons.restore_levels.assert_called_once_with({"Lacerator": 3})
 
 
-class ConnectionLifecycleTests(unittest.IsolatedAsyncioTestCase):
-    async def test_reconnect_waits_for_startup_to_finish(self):
+class ConnectionLifecycleTests(unittest.TestCase):
+    def worker(self, pine):
         ctx = GameWorker.__new__(GameWorker)
-        ctx._pine_lock = asyncio.Lock()
-        ctx._pine_connect_lock = asyncio.Lock()
-        ctx._teardown_pine_connection = AsyncMock()
-        started, finish = asyncio.Event(), asyncio.Event()
-        calls = []
+        ctx.pine = pine
+        ctx._wiring = Mock()
+        ctx._log = Mock()
+        return ctx
 
-        async def connect(is_reconnect=False):
-            calls.append(is_reconnect)
-            if not is_reconnect:
-                started.set()
-                await finish.wait()
+    def test_no_emulator_leaves_client_disconnected(self):
+        pine = Mock()
+        pine.ConnectionError = Pine.ConnectionError
+        pine.DuplicateConnectionError = Pine.DuplicateConnectionError
+        pine.connect.side_effect = Pine.ConnectionError()
+        ctx = self.worker(pine)
+        ctx.connect_to_game()
+        self.assertFalse(ctx.emulator_connected)
+        self.assertFalse(ctx.is_connecting)
+        self.assertEqual(ctx.current_game, "None")
 
-        ctx._connect_pine_locked = connect
-        startup = asyncio.create_task(ctx._attempt_pine_connect())
-        await started.wait()
-        reconnect = asyncio.create_task(ctx.reconnect_pine())
-        await asyncio.sleep(0)
-        ctx._teardown_pine_connection.assert_not_awaited()
-        finish.set()
-        await asyncio.gather(startup, reconnect)
-        self.assertEqual(calls, [False, True])
-        ctx._teardown_pine_connection.assert_awaited_once()
+    def test_disconnect_resets_game_state(self):
+        pine = Mock()
+        pine.is_connected.return_value = True
+        pine.get_game_id.return_value = "SCUS-97615"
+        ctx = self.worker(pine)
+        ctx._wiring.select_game.return_value = False
+        ctx.connect_to_game()
+        self.assertTrue(ctx.emulator_connected)
+        self.assertEqual(ctx.current_game, "SCUS-97615")
+        ctx.is_connected_to_game = ctx.game_initialized = True
+        ctx.disconnect_from_game()
+        pine.disconnect.assert_called_once()
+        ctx._wiring.native.close.assert_not_called()
+        self.assertFalse(ctx.emulator_connected)
+        self.assertFalse(ctx.is_connected_to_game)
+        self.assertFalse(ctx.game_initialized)
+        self.assertEqual(ctx.current_game, "None")
+
+    def test_only_a_deliberate_disconnect_undoes_patches(self):
+        ctx = self.worker(Mock())
+        ctx.disconnect_from_game(cleanup=True)
+        ctx._wiring.native.close.assert_called_once()
+
+    def test_connect_time_options_wait_for_the_game(self):
+        from ..core.challenge_mode import ChallengeModeState
+        from ..core.skins import Skin, SkinInventory
+
+        pine = Mock()
+        challenge, skin = ChallengeModeState(pine), SkinInventory(pine)
+        challenge.choose(2)
+        skin.choose(Skin.PIRATE_RATCHET)
+        self.assertEqual(pine.mock_calls, [])
+        challenge.setup()
+        skin.setup()
+        self.assertIn(2, [call.args[1] for call in pine.write_int8.call_args_list])
+

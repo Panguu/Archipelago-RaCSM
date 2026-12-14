@@ -107,7 +107,7 @@ class TestPDAVendor(unittest.TestCase):
 class TestPDAHints(unittest.IsolatedAsyncioTestCase):
     async def test_opening_pda_does_not_scout_purchase_locations(self):
         context = SimpleNamespace(
-            slot=1, pine_connected=True, send_msgs=AsyncMock(),
+            slot=1, is_connected_to_game=True, send_msgs=AsyncMock(),
             _wiring=SimpleNamespace(
                 planet=SimpleNamespace(menu=SimpleNamespace(get=lambda: MenuStateValue.PDA)),
                 vendor=Mock(), weapon_vendor=SimpleNamespace(active=True),

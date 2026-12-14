@@ -19,14 +19,14 @@ class TreehouseGhostTests(unittest.TestCase):
             for game in address_maps.SUPPORTED_GAMES:
                 # US and EU share object-layout addresses. US uses a captured
                 # EU object fixture with the serial switched, not invented links.
-                source_game = 'SCES-55019' if game == 'SCUS-97615' else game
-                fixture = next(f for f in FIXTURES.values() if f['game_id'] == source_game)
+                source_game = "SCES-55019" if game == "SCUS-97615" else game
+                fixture = next(f for f in FIXTURES.values() if f["game_id"] == source_game)
                 address_maps.select_game(source_game)
-                expected = address_maps.GHOST_RATCHET_ADDRESSES[fixture['planet']]
+                expected = address_maps.GHOST_RATCHET_ADDRESSES[fixture["planet"]]
                 address_maps.select_game(game)
                 with self.subTest(game=game):
-                    memory = Memory({**fixture, 'game_id': game, 'planet': 24})
-                    memory.write_float = lambda addr, value: memory.write_bytes(addr, struct.pack('<f', value))
+                    memory = Memory({**fixture, "game_id": game, "planet": 24})
+                    memory.write_float = lambda addr, value: memory.write_bytes(addr, struct.pack("<f", value))
                     gate = LoaderGate(memory, game_id=game)
                     memory.write_int32(gate.STATE, 6)
                     player = expected.player_position - 0x30
@@ -43,7 +43,7 @@ class TreehouseGhostTests(unittest.TestCase):
                     self.assertEqual(found, expected)
                     self.assertEqual(memory.writes, [])
                     self.assertTrue(ghost.follow(24, 2.0, 3.0, 4.0))
-                    self.assertEqual(struct.unpack('<3f', memory.read_bytes(expected.ghost_base + 0x1C, 12)),
+                    self.assertEqual(struct.unpack("<3f", memory.read_bytes(expected.ghost_base + 0x1C, 12)),
                                      (2.0, 3.0, 4.0))
                     # Reused addresses must not turn an uninitialized ghost
                     # visible (or clear its initialization flag on cleanup).

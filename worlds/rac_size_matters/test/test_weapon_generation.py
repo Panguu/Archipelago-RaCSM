@@ -4,13 +4,16 @@ import unittest
 
 from Fill import distribute_items_restrictive
 from test.general import gen_steps, setup_multiworld
-from worlds.AutoWorld import call_all
 
+from Options import OptionError
+from worlds.AutoWorld import call_all
 
 from ..data.weapons import WEAPON_DATA
 from ..items import NG_PLUS_WEAPONS, PROGRESSIVE_WEAPON_NAME, WEAPON_ITEM_TABLE
 from ..world import RACSizeMatterWorld
 
+# Seeds whose options leave fewer locations than items; generation must refuse them.
+TOO_FEW_LOCATIONS_SEEDS = frozenset({4016})
 LONG_PROJECTILES = tuple(name for name, weapon in WEAPON_DATA.items() if weapon.is_long_projectile)
 
 
@@ -77,6 +80,10 @@ class TestWeaponGeneration(unittest.TestCase):
                     "nanotech_level_max": rng.randrange(6, 76),
                 }
                 with self.subTest(weapon=weapon, seed=seed, options=options):
+                    if seed in TOO_FEW_LOCATIONS_SEEDS:
+                        with self.assertRaisesRegex(OptionError, "Not enough location options enabled"):
+                            setup_multiworld(RACSizeMatterWorld, seed=seed, options=options)
+                        continue
                     mw = setup_multiworld(RACSizeMatterWorld, seed=seed, options=options)
                     self.assertEqual(len(mw.itempool), len(mw.get_unfilled_locations()))
                     state = mw.get_all_state(False)

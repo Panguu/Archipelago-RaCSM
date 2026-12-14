@@ -79,7 +79,7 @@ class TestNanotechRuntime(unittest.TestCase):
                 self.assertEqual(core.player_health_exp._last_level, 5)
 
     def test_xp_thresholds_match_retail_table_and_all_boundaries(self):
-        rows = json.loads((Path(__file__).parent / 'fixtures/nanotech_table.json').read_text())['rows']
+        rows = json.loads((Path(__file__).parent / "fixtures/nanotech_table.json").read_text())["rows"]
         self.assertEqual(list(NANOTECH_XP_THRESHOLDS), [row[1] for row in rows])
         core = self.make_core(4)
         self.memory[address_maps.CHALLENGE_MODE_BASE] = 1
@@ -87,17 +87,17 @@ class TestNanotechRuntime(unittest.TestCase):
             self.memory[address_maps.PLAYER_HEALTH_EXP] = xp - 1
             self.assertEqual(core.player_health_exp.check_level(), [])
             self.memory[address_maps.PLAYER_HEALTH_EXP] = xp
-            self.assertEqual(core.player_health_exp.check_level(), [f'Nanotech Level: {level}'])
+            self.assertEqual(core.player_health_exp.check_level(), [f"Nanotech Level: {level}"])
             self.assertEqual(core.player_health_exp.check_level(), [])
 
     def test_normal_game_cap_and_real_multi_level_gain(self):
         core = self.make_core(4)
         self.memory[address_maps.PLAYER_HEALTH_EXP] = 5850
         self.assertEqual(core.player_health_exp.check_level(),
-                         [f'Nanotech Level: {level}' for level in range(6, 9)])
+                         [f"Nanotech Level: {level}" for level in range(6, 9)])
         self.memory[address_maps.PLAYER_HEALTH_EXP] = 488250
         self.assertEqual(core.player_health_exp.check_level(),
-                         [f'Nanotech Level: {level}' for level in range(9, 51)])
+                         [f"Nanotech Level: {level}" for level in range(9, 51)])
         self.memory[address_maps.CHALLENGE_MODE_BASE] = 1
         self.assertEqual(core.player_health_exp.check_level(),
-                         [f'Nanotech Level: {level}' for level in range(51, 76)])
+                         [f"Nanotech Level: {level}" for level in range(51, 76)])

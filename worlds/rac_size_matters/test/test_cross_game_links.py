@@ -1,12 +1,15 @@
 import asyncio
 import unittest
+from collections import deque
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+from ..client.deathlink import DeathLinkMixin
+from ..client.pine_mixin import PineMixin
 from ..client.ring_link import RingLinkMixin
-from ..client.trap_link import TrapLinkMixin, TRAP_LINK_NAMES
+from ..client.trap_link import TRAP_LINK_NAMES, TrapLinkMixin
 from ..constants import Rac5Traps
-from ..core.player_bolts import PlayerBoltInventory, MAX_PLAYER_BOLTS
+from ..core.player_bolts import MAX_PLAYER_BOLTS, PlayerBoltInventory
 
 
 class BoltMemory:
@@ -19,12 +22,14 @@ class BoltMemory:
         self.value = value
 
 
-class LinkContext(RingLinkMixin, TrapLinkMixin):
+class LinkContext(PineMixin, DeathLinkMixin, RingLinkMixin, TrapLinkMixin):
     def __init__(self):
         self.pine = BoltMemory()
         self.slot = 1
-        self.auth = 'Ratchet'
-        self.ap_connected = self.pine_connected = True
+        self.auth = "Ratchet"
+        self.ap_connected = self.is_connected_to_game = self.game_initialized = True
+        self._pending_death_link = None
+        self._pending_trap_links = deque(maxlen=64)
         self._items_received_ready = self._save_data_received = True
         self._connection_sync_pending = False
         self._ring_link_enabled = self._trap_link_enabled = True
@@ -33,7 +38,8 @@ class LinkContext(RingLinkMixin, TrapLinkMixin):
         self._pine_lock = asyncio.Lock()
         self._wiring = SimpleNamespace(
             player_bolts=PlayerBoltInventory(self.pine), at_main_menu=False,
-            planet=SimpleNamespace(is_ready=True, weapons=Mock()), native=SimpleNamespace(waiting=False))
+            planet=SimpleNamespace(is_ready=True, weapons=Mock(), player=SimpleNamespace(is_dead=False)),
+            native=SimpleNamespace(waiting=False))
         self._wiring.player_bolts.multiplier = 4
         self._wiring.player_bolts.on_change = self._record_ring_link_change
         self._wiring.player_bolts.rebaseline()
@@ -42,10 +48,16 @@ class LinkContext(RingLinkMixin, TrapLinkMixin):
         self.send_msgs = AsyncMock()
         self._update_link_tag = AsyncMock()
 
+    def deliver(self):
+        with patch("worlds.rac_size_matters.client.pine_mixin.traps_ready", return_value=self.traps_ok):
+            self._deliver_link_events()
+
+    traps_ok = True
+
 
 class RingLinkTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.ready = patch('worlds.rac_size_matters.client.ring_link.traps_ready', return_value=True)
+        self.ready = patch("worlds.rac_size_matters.client.pine_mixin.traps_ready", return_value=True)
         self.ready.start()
         self.addCleanup(self.ready.stop)
         self.ctx = LinkContext()
@@ -67,14 +79,15 @@ class RingLinkTests(unittest.IsolatedAsyncioTestCase):
                 c._wiring.player_bolts.apply_boost()
             await self.flush()
             self.assertEqual(c.pine.value - before, 100 * max(1, multiplier))
-            self.assertEqual(c.send_msgs.call_args.args[0][0]['data']['amount'], 1)
+            self.assertEqual(c.send_msgs.call_args.args[0][0]["data"]["amount"], 1)
             self.assertEqual(c._ring_link_remainder, 0)
 
     async def test_incoming_is_not_boosted_or_echoed_and_duplicates_are_ignored(self):
         c = self.ctx
-        data = {'source': -1, 'time': 10, 'amount': 100}
+        data = {"source": -1, "time": 10, "amount": 100}
         await c._receive_ring_link(data)
         await c._receive_ring_link(data)
+        c.deliver()
         c._wiring.player_bolts.apply_boost()
         await self.flush()
         self.assertEqual(c.pine.value, 41000)
@@ -83,16 +96,19 @@ class RingLinkTests(unittest.IsolatedAsyncioTestCase):
     async def test_pickup_between_ticks_survives_incoming_link(self):
         c = self.ctx
         c.pine.value += 100
-        await c._receive_ring_link({'source': -1, 'time': 10, 'amount': 2})
+        await c._receive_ring_link({"source": -1, "time": 10, "amount": 2})
+        c.deliver()
         await self.flush()
         self.assertEqual(c.pine.value, 2200)
-        self.assertEqual(c.send_msgs.call_args.args[0][0]['data']['amount'], 1)
+        self.assertEqual(c.send_msgs.call_args.args[0][0]["data"]["amount"], 1)
 
     async def test_losses_clamp_and_never_echo(self):
         c = self.ctx
-        await c._receive_ring_link({'source': -1, 'time': 1, 'amount': -100})
+        await c._receive_ring_link({"source": -1, "time": 1, "amount": -100})
+        c.deliver()
         self.assertEqual(c.pine.value, 0)
-        await c._receive_ring_link({'source': -1, 'time': 2, 'amount': 10**9})
+        await c._receive_ring_link({"source": -1, "time": 2, "amount": 10**9})
+        c.deliver()
         self.assertEqual(c.pine.value, MAX_PLAYER_BOLTS)
         c._wiring.player_bolts.apply_boost()
         await self.flush()
@@ -111,7 +127,7 @@ class RingLinkTests(unittest.IsolatedAsyncioTestCase):
         c.pine.value -= 2
         c._wiring.player_bolts.apply_boost()
         await self.flush()
-        self.assertEqual(c.send_msgs.call_args.args[0][0]['data']['amount'], -1)
+        self.assertEqual(c.send_msgs.call_args.args[0][0]["data"]["amount"], -1)
         self.assertEqual(c._ring_link_remainder, -1)
 
     async def test_grants_loads_and_disabled_changes_do_not_send(self):
@@ -128,18 +144,27 @@ class RingLinkTests(unittest.IsolatedAsyncioTestCase):
         await self.flush()
         c.send_msgs.assert_not_called()
 
-    async def test_invalid_self_and_out_of_game_packets_are_ignored(self):
+    async def test_invalid_and_self_packets_are_ignored(self):
         c = self.ctx
-        for data in ({}, {'source': -1, 'time': 1, 'amount': True},
-                     {'source': c._ring_link_source, 'time': 1, 'amount': 100}):
+        for data in ({}, {"source": -1, "time": 1, "amount": True},
+                     {"source": c._ring_link_source, "time": 1, "amount": 100}):
             await c._receive_ring_link(data)
-        c._wiring.planet.is_ready = False
-        await c._receive_ring_link({'source': -1, 'time': 1, 'amount': 100})
+        c.deliver()
         self.assertEqual(c.pine.value, 1000)
 
-    async def test_fixed_ratio_ignores_legacy_option_and_clipped_gain(self):
+    async def test_out_of_level_packets_wait_until_in_a_level(self):
         c = self.ctx
-        c.slot_data['ring_link_ratio'] = 50
+        c._wiring.planet.is_ready = False
+        await c._receive_ring_link({"source": -1, "time": 1, "amount": 1})
+        await c._receive_ring_link({"source": -1, "time": 2, "amount": 2})
+        c.deliver()
+        self.assertEqual(c.pine.value, 1000)
+        c._wiring.planet.is_ready = True
+        c.deliver()
+        self.assertEqual(c.pine.value, 1000 + 3 * 400)
+
+    async def test_fixed_ratio_and_clipped_gain(self):
+        c = self.ctx
         self.assertEqual(c._bolts_per_ring(), 400)
         c.pine.value = MAX_PLAYER_BOLTS - 200
         c._wiring.player_bolts.rebaseline()
@@ -154,17 +179,17 @@ class RingLinkTests(unittest.IsolatedAsyncioTestCase):
 class TrapLinkTests(unittest.IsolatedAsyncioTestCase):
     async def test_agreed_mappings_send_and_receive_without_echo(self):
         c = LinkContext()
-        with patch('worlds.rac_size_matters.client.trap_link.traps_ready', return_value=True), \
-                patch('worlds.rac_size_matters.client.trap_link.activate_trap') as activate:
+        with patch("worlds.rac_size_matters.client.trap_link.activate_trap") as activate:
             for native, wire in TRAP_LINK_NAMES.items():
                 c._send_trap_link(native)
                 await asyncio.sleep(0)
-                data = c.send_msgs.call_args.args[0][0]['data']
-                self.assertEqual(data['trap_name'], wire)
-                self.assertEqual(data['source'], 'Ratchet')
+                data = c.send_msgs.call_args.args[0][0]["data"]
+                self.assertEqual(data["trap_name"], wire)
+                self.assertEqual(data["source"], "Ratchet")
                 c.send_msgs.reset_mock()
-                data['source'] = 'Sonic'
+                data["source"] = "Sonic"
                 await c._receive_trap_link(data)
+                c.deliver()
                 if native == Rac5Traps.TRAP_DROPPED_AMMO:
                     activate.assert_called_with(c.pine, native, weapons=c._wiring.planet.weapons)
                 elif native == Rac5Traps.TRAP_GADGETRON_DEBT:
@@ -173,37 +198,96 @@ class TrapLinkTests(unittest.IsolatedAsyncioTestCase):
                     activate.assert_called_with(c.pine, native)
                 calls = activate.call_count
                 await c._receive_trap_link(data)
+                c.deliver()
                 self.assertEqual(activate.call_count, calls)
                 c.send_msgs.assert_not_called()
 
     async def test_aliases_weights_self_unknown_and_loading(self):
         c = LinkContext()
-        with patch('worlds.rac_size_matters.client.trap_link.traps_ready', return_value=True) as ready, \
-                patch('worlds.rac_size_matters.client.trap_link.activate_trap') as activate:
-            data = {'source': 'Sonic', 'time': 1, 'trap_name': 'Reverse Controls Trap'}
+        with patch("worlds.rac_size_matters.client.trap_link.activate_trap") as activate:
+            data = {"source": "Sonic", "time": 1, "trap_name": "Reverse Controls Trap"}
             await c._receive_trap_link(data)
+            c.deliver()
             activate.assert_called_once_with(c.pine, Rac5Traps.TRAP_REVERSE_CONTROLS)
             activate.reset_mock()
-            c.slot_data['trap_weight'] = {Rac5Traps.TRAP_REVERSE_CONTROLS: 0}
-            await c._receive_trap_link({**data, 'time': 2})
-            await c._receive_trap_link({**data, 'source': c.auth})
-            await c._receive_trap_link({**data, 'trap_name': 'Unknown Trap'})
-            ready.return_value = False
-            await c._receive_trap_link({**data, 'trap_name': 'Teleport Trap'})
+            c.slot_data["trap_weight"] = {Rac5Traps.TRAP_REVERSE_CONTROLS: 0}
+            await c._receive_trap_link({**data, "time": 2})
+            await c._receive_trap_link({**data, "source": c.auth})
+            await c._receive_trap_link({**data, "trap_name": "Unknown Trap"})
+            c.traps_ok = False
+            await c._receive_trap_link({**data, "time": 3, "trap_name": "Teleport Trap"})
+            await c._receive_trap_link({**data, "time": 4, "trap_name": "Mirror Trap"})
+            c.deliver()
             activate.assert_not_called()
+            c.traps_ok = True
+            c.deliver()
+            activate.assert_called_once_with(c.pine, Rac5Traps.TRAP_RESET_LEVEL)
+            c.deliver()
+            activate.assert_called_with(c.pine, Rac5Traps.TRAP_MIRROR_LEVEL)
+            self.assertEqual(activate.call_count, 2)
+
+
+class DeathLinkQueueTests(unittest.TestCase):
+    def setUp(self):
+        self.ctx = LinkContext()
+        self.ctx._death_link_enabled = True
+        self.ctx._last_death_link = 0.0
+        self.ctx.current_planet = "Pokitaru"
+        self.ctx._write_notification_text = Mock()
+        self.ctx._kill_player_sync = Mock()
+
+    def receive(self, timestamp):
+        asyncio.run(self.ctx._receive_death_link({"time": timestamp, "source": "Sonic"}))
+
+    def test_backlog_kills_once_when_back_in_a_level(self):
+        c = self.ctx
+        c._wiring.planet.is_ready = False
+        self.receive(1)
+        self.receive(2)
+        c.deliver()
+        c._kill_player_sync.assert_not_called()
+        c._wiring.planet.is_ready = True
+        c.deliver()
+        c.deliver()
+        c._kill_player_sync.assert_called_once()
+
+    def test_own_death_discards_the_queue_and_delivery_is_not_echoed(self):
+        c = self.ctx
+        self.receive(1)
+        with patch("worlds.rac_size_matters.client.deathlink.asyncio.create_task") as send:
+            c._send_death_link_from_sync(0)
+            send.assert_called_once()
+            send.reset_mock()
+            c.deliver()
+            c._kill_player_sync.assert_not_called()
+            self.receive(c._last_death_link + 5)
+            c.deliver()
+            c._kill_player_sync.assert_called_once()
+            c._send_death_link_from_sync(0)
+            send.assert_not_called()
+
+    def test_waits_while_the_player_is_already_dead(self):
+        c = self.ctx
+        c._wiring.planet.player.is_dead = True
+        self.receive(1)
+        c.deliver()
+        c._kill_player_sync.assert_not_called()
+        c._wiring.planet.player.is_dead = False
+        c.deliver()
+        c._kill_player_sync.assert_called_once()
 
 
 class PacketRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_worker_routes_only_matching_link_tags(self):
-        from ..client.worker import GameWorker
         from ..client import protocol
-        ctx = SimpleNamespace(_death_link_enabled=True, auth='Ratchet',
+        from ..client.worker import GameWorker
+        ctx = SimpleNamespace(_death_link_enabled=True, auth="Ratchet",
                               _receive_death_link=AsyncMock(), _receive_ring_link=AsyncMock(),
                               _receive_trap_link=AsyncMock())
-        for tag, handler in (('RingLink', ctx._receive_ring_link),
-                             ('TrapLink', ctx._receive_trap_link),
-                             ('DeathLink', ctx._receive_death_link)):
-            data = {'source': 'Other player'}
+        for tag, handler in (("RingLink", ctx._receive_ring_link),
+                             ("TrapLink", ctx._receive_trap_link),
+                             ("DeathLink", ctx._receive_death_link)):
+            data = {"source": "Other player"}
             await GameWorker.handle(ctx, (protocol.BOUNCED, [tag], data))
             await asyncio.sleep(0)
             handler.assert_awaited_once_with(data)
@@ -214,28 +298,28 @@ class PacketRoutingTests(unittest.IsolatedAsyncioTestCase):
             handler.reset_mock()
 
     async def test_context_preserves_bounce_tags(self):
-        from ..client.context import RACContext
         from ..client import protocol
+        from ..client.context import RACContext
         ctx = RACContext.__new__(RACContext)
         ctx._to_worker = Mock()
-        with patch.object(RACContext.__mro__[1], 'on_package'):
-            for tag in ('RingLink', 'TrapLink', 'DeathLink'):
-                data = {'source': 'Other player'}
-                ctx.on_package('Bounced', {'tags': [tag], 'data': data})
+        with patch.object(RACContext.__mro__[1], "on_package"):
+            for tag in ("RingLink", "TrapLink", "DeathLink"):
+                data = {"source": "Other player"}
+                ctx.on_package("Bounced", {"tags": [tag], "data": data})
                 ctx._to_worker.assert_called_with((protocol.BOUNCED, [tag], data))
 
     async def test_ap_trap_delivery_sends_once_and_does_not_replay(self):
         from ..client.vendor import InventoryMixin
         c = LinkContext()
         c._processed_trap_count = 0
-        c.game = 'Ratchet'
-        c.item_names = {'Ratchet': {1: Rac5Traps.TRAP_REVERSE_CONTROLS}}
+        c.game = "Ratchet"
+        c.item_names = {"Ratchet": {1: Rac5Traps.TRAP_REVERSE_CONTROLS}}
         c.items_received = [SimpleNamespace(item=1)]
         c._log = Mock()
-        with patch('worlds.rac_size_matters.client.vendor.traps_ready', return_value=True), \
-                patch('worlds.rac_size_matters.client.vendor.activate_trap'):
+        with patch("worlds.rac_size_matters.client.vendor.traps_ready", return_value=True), \
+                patch("worlds.rac_size_matters.client.vendor.activate_trap"):
             InventoryMixin._grant_new_trap_items(c)
             InventoryMixin._grant_new_trap_items(c)
             await asyncio.sleep(0)
         c.send_msgs.assert_awaited_once()
-        self.assertEqual(c.send_msgs.call_args.args[0][0]['data']['trap_name'], 'Confusion Trap')
+        self.assertEqual(c.send_msgs.call_args.args[0][0]["data"]["trap_name"], "Confusion Trap")

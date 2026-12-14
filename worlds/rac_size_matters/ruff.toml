@@ -1,8 +1,11 @@
 line-length = 120
+extend-exclude = ["pypine"]  # vendored PINE client submodule; maintained upstream, not edited here.
+force-exclude = true  # also skip pypine when editors or pre-commit pass its files to ruff by path.
 
 [lint]
 select = ["B", "C", "E", "F", "W", "I", "N", "Q", "UP", "RET", "RSE", "RUF", "ISC", "PLC", "PLE", "PLW", "T20", "PERF"]
-per-file-ignores."core/address_maps/ps2.py" = ["E501"]  # one PlanetAddresses(...) row per planet; wrapping hurts readability.
+per-file-ignores."core/address_maps/*_addresses.py" = ["E501"]  # one PlanetAddresses(...) row per planet; wrapping hurts readability.
+per-file-ignores."test/*" = ["B023"]  # test closures (CPU stubs, lambdas) are called within the loop iteration that defines them.
 per-file-ignores."core/armour.py" = ["E501"]            # ARMOUR_SET_CHECKS is a dense one-row-per-set lookup table.
 ignore = [
     "B011",    # In AP, the use of assert False is essential because we optimise out these statements for release builds.

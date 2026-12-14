@@ -5,26 +5,21 @@ from unittest.mock import AsyncMock, Mock, patch
 from ..client.command_processor import RACCommandProcessor
 from ..client.worker import GameWorker
 
-
-LINKS = ('death', 'ammo', 'ring', 'trap', 'ghost')
+LINKS = ("death", "ammo", "ring", "trap", "ghost")
 
 
 class LinkCommandParsingTests(unittest.TestCase):
     def test_commands_forward_status_and_normalized_actions(self):
         processor = RACCommandProcessor(SimpleNamespace(call_worker=Mock()))
         for name in LINKS:
-            command = getattr(processor, f'_cmd_{name}link')
-            for argument, expected in (('', ''), ('on', 'on'), ('OFF', 'off'), (' toggle ', 'toggle')):
+            command = getattr(processor, f"_cmd_{name}link")
+            for argument, expected in (("", ""), ("on", "on"), ("OFF", "off"), (" toggle ", "toggle")):
                 with self.subTest(link=name, argument=argument):
                     self.assertTrue(command(argument))
-                    processor.ctx.call_worker.assert_called_with('cmd_link', f'{name}link', expected)
+                    processor.ctx.call_worker.assert_called_with("cmd_link", f"{name}link", expected)
             processor.ctx.call_worker.reset_mock()
-            self.assertFalse(command('invalid'))
+            self.assertFalse(command("invalid"))
             processor.ctx.call_worker.assert_not_called()
-
-    def test_old_toggle_commands_are_removed(self):
-        for name in (*LINKS, 'bolt'):
-            self.assertFalse(hasattr(RACCommandProcessor, f'_cmd_toggle_{name}link'))
 
 
 class LinkCommandStateTests(unittest.IsolatedAsyncioTestCase):
@@ -34,25 +29,25 @@ class LinkCommandStateTests(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(link=name, enabled=enabled):
                     setter = AsyncMock()
                     worker = SimpleNamespace(**{
-                        f'_{name}_link_enabled': enabled,
-                        f'_set_{name}_link_enabled': setter,
+                        f"_{name}_link_enabled": enabled,
+                        f"_set_{name}_link_enabled": setter,
                     })
-                    with patch('worlds.rac_size_matters.client.worker.logger.info') as log:
-                        await GameWorker.cmd_link(worker, f'{name}link')
+                    with patch("worlds.rac_size_matters.client.worker.logger.info") as log:
+                        await GameWorker.cmd_link(worker, f"{name}link")
                         log.assert_called_once_with(f"[RAC] {name.title()} Link is {'on' if enabled else 'off'}.")
                     setter.assert_not_awaited()
-                    await GameWorker.cmd_link(worker, f'{name}link', 'on' if enabled else 'off')
+                    await GameWorker.cmd_link(worker, f"{name}link", "on" if enabled else "off")
                     setter.assert_not_awaited()
-                    await GameWorker.cmd_link(worker, f'{name}link', 'off' if enabled else 'on')
+                    await GameWorker.cmd_link(worker, f"{name}link", "off" if enabled else "on")
                     setter.assert_awaited_once_with(not enabled)
                     setter.reset_mock()
-                    await GameWorker.cmd_link(worker, f'{name}link', 'toggle')
+                    await GameWorker.cmd_link(worker, f"{name}link", "toggle")
                     setter.assert_awaited_once_with(not enabled)
 
     async def test_invalid_worker_requests_do_not_change_state(self):
         worker = SimpleNamespace()
-        await GameWorker.cmd_link(worker, 'unknown', 'on')
-        await GameWorker.cmd_link(worker, 'ringlink', 'invalid')
+        await GameWorker.cmd_link(worker, "unknown", "on")
+        await GameWorker.cmd_link(worker, "ringlink", "invalid")
 
 
 class LinkTagBatchTests(unittest.IsolatedAsyncioTestCase):
@@ -66,6 +61,7 @@ class LinkTagBatchTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_initial_batch_sends_only_complete_tags_and_removes_stale_links(self):
         import asyncio
+
         from ..client import protocol
         ctx = self.make_context()
         ctx._on_worker_message((protocol.UPDATE_LINK_TAGS, {

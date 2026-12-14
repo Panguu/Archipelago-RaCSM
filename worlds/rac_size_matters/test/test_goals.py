@@ -40,7 +40,7 @@ class GoalGenerationTests(unittest.TestCase):
 
     def test_pick_and_mix_creates_one_victory(self):
         mw = setup_multiworld(RACSizeMatterWorld, options={
-            "goal": "pick_and_mix", "pick_and_mix_goals": {"defeat_otto", "all_skill_points", "all_clank_challenges"},
+            "goal": "pick_and_mix", "pick_and_mix_goals": {"Defeat Otto", "Skill Points", "Clank Challenges"},
             "skill_points": "hard",
         })
         self.assertEqual(victories(mw), [GOAL_EVENTS[Goal.option_pick_and_mix]])
@@ -48,7 +48,7 @@ class GoalGenerationTests(unittest.TestCase):
 
     def test_pick_and_mix_requires_every_selected_goal(self):
         mw = setup_multiworld(RACSizeMatterWorld, options={
-            "goal": "pick_and_mix", "pick_and_mix_goals": {"defeat_otto", "all_skill_points"},
+            "goal": "pick_and_mix", "pick_and_mix_goals": {"Defeat Otto", "Skill Points"},
             "skill_points": "easy",
         })
         victory = mw.get_location(GOAL_EVENTS[Goal.option_pick_and_mix], 1)
@@ -61,19 +61,19 @@ class GoalGenerationTests(unittest.TestCase):
         for options in (
             {"goal": "all_clank_challenges", "clank_challenges": "off"},
             {"goal": "all_clank_challenges", "clank_challenge_groups": set()},
-            {"goal": "pick_and_mix", "pick_and_mix_goals": {"all_clank_challenges"}, "clank_challenges": "off"},
+            {"goal": "pick_and_mix", "pick_and_mix_goals": {"Clank Challenges"}, "clank_challenges": "off"},
         ):
             with self.subTest(options=options), self.assertRaises(OptionError):
                 setup_multiworld(RACSizeMatterWorld, options=options)
 
     def test_empty_pick_and_mix_falls_back_to_defeat_otto(self):
         mw = setup_multiworld(RACSizeMatterWorld, options={"goal": "pick_and_mix"})
-        self.assertEqual(mw.worlds[1].options.pick_and_mix_goals.value, {"defeat_otto"})
+        self.assertEqual(mw.worlds[1].options.pick_and_mix_goals.value, {"Defeat Otto"})
 
     def test_skill_point_goal_enables_easy_skill_points(self):
         for options in (
             {"goal": "all_skill_points", "skill_points": "off"},
-            {"goal": "pick_and_mix", "pick_and_mix_goals": {"all_skill_points"}, "skill_points": "off"},
+            {"goal": "pick_and_mix", "pick_and_mix_goals": {"Skill Points"}, "skill_points": "off"},
         ):
             with self.subTest(options=options):
                 mw = setup_multiworld(RACSizeMatterWorld, options=options)
@@ -81,12 +81,12 @@ class GoalGenerationTests(unittest.TestCase):
 
     def test_pick_and_mix_ignored_without_pick_and_mix_goal(self):
         mw = setup_multiworld(RACSizeMatterWorld, options={
-            "goal": "defeat_otto", "pick_and_mix_goals": {"all_skill_points"}})
+            "goal": "defeat_otto", "pick_and_mix_goals": {"Skill Points"}})
         self.assertEqual(victories(mw), [GOAL_EVENTS[Goal.option_defeat_otto]])
 
     def test_tracker_restores_goals(self):
         mw = setup_multiworld(RACSizeMatterWorld, options={
-            "goal": "pick_and_mix", "pick_and_mix_goals": {"all_skill_points"}, "skill_points": "easy"})
+            "goal": "pick_and_mix", "pick_and_mix_goals": {"Skill Points"}, "skill_points": "easy"})
         world = mw.worlds[1]
         slot = world.fill_slot_data()
         mw.re_gen_passthrough = {world.game: slot}
@@ -94,7 +94,7 @@ class GoalGenerationTests(unittest.TestCase):
         world.options.pick_and_mix_goals.value = set()
         setup_options_from_slot_data(world)
         self.assertEqual(world.options.goal.value, Goal.option_pick_and_mix)
-        self.assertEqual(world.options.pick_and_mix_goals.value, {"all_skill_points"})
+        self.assertEqual(world.options.pick_and_mix_goals.value, {"Skill Points"})
 
 
 class ClientGoalTests(unittest.TestCase):
@@ -113,7 +113,7 @@ class ClientGoalTests(unittest.TestCase):
         self.assertEqual(ClientOptions.from_slot_data({"goal": Goal.option_all_skill_points}).goals,
                          (Goal.option_all_skill_points,))
         self.assertEqual(ClientOptions.from_slot_data({
-            "goal": Goal.option_pick_and_mix, "pick_and_mix_goals": ["all_clank_challenges", "defeat_otto"],
+            "goal": Goal.option_pick_and_mix, "pick_and_mix_goals": ["Clank Challenges", "Defeat Otto"],
         }).goals, (Goal.option_defeat_otto, Goal.option_all_clank_challenges))
         self.assertEqual(ClientOptions.from_slot_data({"goal": Goal.option_pick_and_mix}).goals, ())
 
@@ -122,7 +122,7 @@ class ClientGoalTests(unittest.TestCase):
         challenges = set(list(CLANK_CHALLENGE_NAMES)[:4])
         core = self.core({
             "goal": Goal.option_pick_and_mix,
-            "pick_and_mix_goals": ["defeat_otto", "all_skill_points", "all_clank_challenges"],
+            "pick_and_mix_goals": ["Defeat Otto", "Skill Points", "Clank Challenges"],
         }, {*skill_points, *challenges})
         checks = LocationChecks(core)
         core.skill_points.completed |= skill_points
@@ -159,7 +159,7 @@ class ClientGoalTests(unittest.TestCase):
 
     def test_generation_and_client_agree_on_required_sets(self):
         mw = setup_multiworld(RACSizeMatterWorld, options={
-            "goal": "pick_and_mix", "pick_and_mix_goals": {"all_skill_points", "all_clank_challenges"},
+            "goal": "pick_and_mix", "pick_and_mix_goals": {"Skill Points", "Clank Challenges"},
             "skill_points": "hard", "clank_challenges": "all", "enable_hig_treehouse": 1,
         })
         options = mw.worlds[1].options

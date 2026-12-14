@@ -113,7 +113,7 @@ class TestPersistGuard(unittest.TestCase):
     def _client(self, inventory, known):
         weapons = inventory
         return SimpleNamespace(
-            slot=1, pine_connected=True, _weapon_state_restored=True, _save_data_received=True,
+            slot=1, is_connected_to_game=True, _weapon_state_restored=True, _save_data_received=True,
             _items_received_ready=True, _local_weapon_state=dict(known), _pushed_weapon_state=dict(known),
             _last_weapon_state_push=time.monotonic(),
             _wiring=SimpleNamespace(

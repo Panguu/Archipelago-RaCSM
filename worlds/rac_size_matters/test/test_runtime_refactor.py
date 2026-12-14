@@ -79,7 +79,9 @@ class TestRuntimeRefactor(unittest.TestCase):
         for owned in (False, True):
             for level in range(8):
                 if owned and level == 3:
-                    continue  # An owned V4 weapon steps up to V5; see test_nonprogressive_v4_auto_levels_to_v5_on_challenge_mode.
+                    # An owned V4 weapon steps up to V5;
+                    # see test_nonprogressive_v4_auto_levels_to_v5_on_challenge_mode.
+                    continue
                 with self.subTest(owned=owned, level=level):
                     memory, inventory = self.inventory()
                     inventory.challenge_mode = 1

@@ -224,11 +224,11 @@ class NativePatchTests(unittest.TestCase):
                 p = Memory(fixture)
                 original = bytes(p.data)
                 patches = plans(p)
-                for patch in patches:
-                    patch.install()
+                for plan in patches:
+                    plan.install()
                 item_toast.show(patches[1], receipt_text("Lacerator", "Sender"))
-                for patch in reversed(patches):
-                    patch.restore()
+                for plan in reversed(patches):
+                    plan.restore()
                 self.assertEqual(p.data, original)
 
     def test_vendor_purchase_records_even_when_already_owned(self):
@@ -423,46 +423,20 @@ class NativePatchTests(unittest.TestCase):
         self.assertFalse(planet.is_ready)
         self.assertEqual(planet._pending_planet_id, 1)
         self.assertEqual(planet._prev_gate, -1)
-        self.assertEqual(len(runtime.plans), 7)
-        self.assertIn(runtime.skin, runtime.plans)
+        self.assertEqual(len(runtime.plans), 6)
         self.assertEqual(p.read_int32(pokitaru_ship.SITE), 0x24020001)
-
-    def test_skin_install_does_not_require_hud_text_box(self):
-        from dataclasses import replace
-        from ..core.address_maps import PLANET_ADDRESSES
-        from .test_multiplayer_skins import FIXTURES as MP_FIXTURES
-
-        p = Memory()
-        for address, data in MP_FIXTURES["pokitaru"]["segments"]:
-            p.write_bytes(address, bytes.fromhex(data))
-        planet = SimpleNamespace(is_ready=True, planet_id=1)
-        runtime = NativeRuntime(p, SimpleNamespace(planet=planet, native_plan=None),
-                                lambda _: None, lambda _: None)
-        runtime.gate.held_module = lambda: (1, 0xD4B380)
-        # Exercise real installers with retail Pokitaru excerpts and the
-        # missing HUD mapping that first-visit US Outpost Omega has.
-        self.assertIsNone(PLANET_ADDRESSES[6].small_text_box)
-        with patch.dict(PLANET_ADDRESSES, {1: replace(PLANET_ADDRESSES[1], small_text_box=None)}):
-            runtime._prepare(1, 0xD4B380)
-        self.assertTrue(runtime.skin.installed)
-        self.assertEqual(runtime.skin.model_count, 20)
-        self.assertTrue(any(getattr(plan, "count", None) == 20 and plan.installed
-                            for plan in runtime.plans))
-        self.assertIsNone(runtime.toast)
-        self.assertIsNone(runtime.connection_warning)
 
     def test_patch_switches_leave_disabled_features_uninstalled(self):
         p = Memory()
         planet = SimpleNamespace(is_ready=True, planet_id=1)
         v = SimpleNamespace(planet=planet, native_plan=None)
-        options = PatchOptions(**{name: False for name in PatchOptions.__dataclass_fields__})
+        options = PatchOptions(**dict.fromkeys(PatchOptions.__dataclass_fields__, False))
         runtime = NativeRuntime(p, v, lambda _: None, lambda _: None, patch_options=options)
         before = bytes(p.data)
         runtime._prepare(1, 0xD4B380)
         self.assertEqual(bytes(p.data), before)
         self.assertEqual(runtime.plans, [])
         self.assertIsNone(v.native_plan)
-        self.assertIsNone(runtime.skin)
         self.assertIsNone(runtime.armour)
 
     def test_disabling_vendor_also_disables_dependent_ui_hooks(self):
@@ -473,7 +447,6 @@ class NativePatchTests(unittest.TestCase):
         runtime.gate.held_module = lambda: (1, 0xD4B380)
         runtime._prepare(1, 0xD4B380)
         self.assertIsNone(v.native_plan)
-        self.assertIsNone(runtime.skin)
         self.assertIsNone(runtime.toast)
         self.assertIsNone(runtime.connection_warning)
         self.assertTrue(runtime.armour.installed)

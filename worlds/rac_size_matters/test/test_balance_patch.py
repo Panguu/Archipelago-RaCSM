@@ -27,8 +27,8 @@ class Memory(NativeMemory):
         self.writes = []
         self.fail_once = None
         self.game_id = GAMES[fixture["region"]]
-        for offset, raw in fixture["segments"]:
-            raw = bytes.fromhex(raw)
+        for offset, hex_data in fixture["segments"]:
+            raw = bytes.fromhex(hex_data)
             self.data[BASE + offset:BASE + offset + len(raw)] = raw
 
     def get_game_id(self):
@@ -141,14 +141,14 @@ class BalancePatchTests(unittest.TestCase):
             self.assertEqual(memory.read_int32(record + 8), 0)
             self.assertEqual(memory.read_int32(record + 24), 0)
 
-    def test_three_toast_callbacks_preserve_empty_branch_and_receipts(self):
+    def test_toast_callbacks_preserve_empty_branch_and_receipts(self):
         memory = NativeMemory()
         vendor, original, *_ = plans(memory)
-        hooks = (0xB00000, 0xB00010, 0xB00020)
+        hooks = (0xB00010, 0xB00020)
         toast = item_toast.prepare(memory, code_start=0xD00000,
                                    code=memory.read_bytes(0xD00000, 0x400000),
                                    small_box=memory.fixture["small_box"], starter=vendor.starter,
-                                   frame_hook=hooks[0], status_hook=hooks[1], balance_hook=hooks[2])
+                                   status_hook=hooks[0], balance_hook=hooks[1])
         toast.install()
         draw = (int.from_bytes(original.edits[0].replacement[8:12], "little") & 0x3FFFFFF) << 2
         stubs = [draw, toast.font, toast.colour, toast.text, *hooks]

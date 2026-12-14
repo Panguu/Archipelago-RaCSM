@@ -20,8 +20,8 @@ class Memory:
         self.game_id = fixture["game_id"]
         self.data = bytearray(0x2000000)
         self.writes = []
-        for address, raw in fixture["segments"]:
-            raw = bytes.fromhex(raw)
+        for address, hex_data in fixture["segments"]:
+            raw = bytes.fromhex(hex_data)
             self.data[address:address + len(raw)] = raw
         struct.pack_into("<I", self.data, 0x1F4C5AC if self.game_id == "SCPS-15120" else 0x1F4C76C, fixture["planet"])
 
@@ -62,6 +62,29 @@ class RegionalHookTests(unittest.TestCase):
             self.assertFalse(memory.writes)
         self.assertEqual(LoaderGate.SITE, 0x01E66414)
         self.assertEqual(LoaderGate.STATE, 0x01EDDAB8)
+
+    def test_loader_gate_preserves_standalone_skin_hook(self):
+        for region in ("us", "eu", "jp"):
+            fixture = FIXTURES[region + "_pokitaru"]
+            memory = Memory(fixture)
+            address, data = fixture["loader_segment"]
+            memory.data[address:address + len(data) // 2] = bytes.fromhex(data)
+            gate = LoaderGate(memory, game_id=fixture["game_id"])
+            hook = 0x08000000 | (0x0117A400 >> 2)
+            memory.write_int32(gate.SITE, hook)
+            memory.write_int32(gate.SITE + 4, 0)
+            memory.write_int32(0x0117A400, 0x27BDFE00)
+            gate.arm()
+            self.assertEqual(memory.read_int32(gate.SITE), gate.HELD)
+            gate.release()
+            self.assertEqual((memory.read_int32(gate.SITE), memory.read_int32(gate.SITE + 4)), (hook, 0))
+            gate.arm()
+            memory.write_int32(0x0117A400, 0)
+            gate.release()
+            self.assertEqual(
+                (memory.read_int32(gate.SITE), memory.read_int32(gate.SITE + 4)),
+                (gate.ORIGINAL, gate.SIGNATURE[6]),
+            )
 
     def prepare(self, name, memory):
         return (pokitaru_ship if name.endswith("pokitaru") else sprout_pickup).prepare(memory)
@@ -124,6 +147,7 @@ class RegionalHookTests(unittest.TestCase):
                 runtime.treehouse_grindrail = None
                 runtime.connection_warning = runtime.presentation = None
                 runtime.armour = runtime.toast = None
+                runtime.ship_menu = runtime.planet_summary = runtime.reward_menus = None
                 runtime.vendor = SimpleNamespace(planet=SimpleNamespace(is_ready=False), native_plan=None)
                 runtime.checked = set()
                 runtime.allowed_locations = None

@@ -25,7 +25,7 @@ class TestOutpostRules(unittest.TestCase):
                 continue
             with self.subTest(location=location.name):
                 rule = location.rule.resolve(world)
-                items = Counter({name: 1 for name in rule.item_dependencies()})
+                items = Counter(dict.fromkeys(rule.item_dependencies(), 1))
                 items[Rac5Gadgets.SHRINK_RAY] = 0
                 state = SimpleNamespace(prog_items={1: items})
                 self.assertFalse(rule(state))

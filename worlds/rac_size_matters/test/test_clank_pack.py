@@ -19,9 +19,9 @@ class TestClankPackEnabled(RACSizeMatterTestBase):
     def test_pack_required_for_field_checks_but_not_initial_pickup(self):
         self.assertTrue(self.can_reach_location(Rac5VendorLocations.POKITARU_LACERATOR))
         self.collect_all_but(CLANK_PACK_NAME)
-        self.assertFalse(self.can_reach_location("Quodrona: Defeat Otto Destruct"))
+        self.assertFalse(self.can_reach_location("Quodrona Completed"))
         self.collect_by_name(CLANK_PACK_NAME)
-        self.assertTrue(self.can_reach_location("Quodrona: Defeat Otto Destruct"))
+        self.assertTrue(self.can_reach_location("Quodrona Completed"))
 
 
 class TestClankPackDisabled(RACSizeMatterTestBase):
@@ -37,9 +37,9 @@ class TestClankPackRandomStart(TestClankPackEnabled):
 
     def test_pack_required_for_field_checks_but_not_initial_pickup(self):
         self.collect_all_but(CLANK_PACK_NAME)
-        self.assertFalse(self.can_reach_location("Quodrona: Defeat Otto Destruct"))
+        self.assertFalse(self.can_reach_location("Quodrona Completed"))
         self.collect_by_name(CLANK_PACK_NAME)
-        self.assertTrue(self.can_reach_location("Quodrona: Defeat Otto Destruct"))
+        self.assertTrue(self.can_reach_location("Quodrona Completed"))
 
 
 class TestClankPackInventory(unittest.TestCase):

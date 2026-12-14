@@ -51,19 +51,19 @@ class TestNoClank(unittest.TestCase):
         p.data[address_maps.NEW_PLANET_START_LOAD_ADDR] = 0xFFFFFFFF
         p.data[self.base + 0x59C] = p.data[self.base + 0x5B0] = 0x200000 + object_shift
         self.objects = (0x210000 + object_shift, 0x220000 + object_shift)
-        for offset, obj in zip(BACKPACK_SLOTS, self.objects):
+        for offset, obj in zip(BACKPACK_SLOTS, self.objects, strict=True):
             p.data[self.base + offset] = obj
             p.data[obj + 0x40] = 0x230000 + object_shift
             p.data[obj + 0x64] = 0x101
 
     def test_detaches_and_restores_without_losing_other_flags(self):
         self.effect.update(True)
-        for offset, obj in zip(BACKPACK_SLOTS, self.objects):
+        for offset, obj in zip(BACKPACK_SLOTS, self.objects, strict=True):
             self.assertEqual(self.pine.read_int32(self.base + offset), 0)
             self.assertEqual(self.pine.read_int32(obj + 0x64), 0x101 | HIDDEN)
             self.pine.data[obj + 0x64] |= 0x400
         self.effect.update(False)
-        for offset, obj in zip(BACKPACK_SLOTS, self.objects):
+        for offset, obj in zip(BACKPACK_SLOTS, self.objects, strict=True):
             self.assertEqual(self.pine.read_int32(self.base + offset), obj)
             self.assertEqual(self.pine.read_int32(obj + 0x64), 0x501)
 
@@ -124,11 +124,11 @@ class TestNoClank(unittest.TestCase):
                 self.load(24)
                 try:
                     traps.set_clank_pack_ownership(self.pine, enabled=True, owned=False)
-                    for offset, obj in zip(BACKPACK_SLOTS, self.objects):
+                    for offset, obj in zip(BACKPACK_SLOTS, self.objects, strict=True):
                         self.assertEqual(self.pine.read_int32(self.base + offset), 0)
                         self.assertTrue(self.pine.read_int32(obj + 0x64) & HIDDEN)
                     traps.set_clank_pack_ownership(self.pine, enabled=True, owned=True)
-                    for offset, obj in zip(BACKPACK_SLOTS, self.objects):
+                    for offset, obj in zip(BACKPACK_SLOTS, self.objects, strict=True):
                         self.assertEqual(self.pine.read_int32(self.base + offset), obj)
                         self.assertFalse(self.pine.read_int32(obj + 0x64) & HIDDEN)
                 finally:
@@ -188,10 +188,11 @@ class TestNoClank(unittest.TestCase):
 
     def test_frontend_leaves_received_traps_unconsumed(self):
         from types import SimpleNamespace
+
         from ..client.vendor import InventoryMixin
 
         self.pine.data[LoaderGate.TARGET] = 0
-        ctx = SimpleNamespace(pine=self.pine, pine_connected=True,
+        ctx = SimpleNamespace(pine=self.pine, is_connected_to_game=True,
                               _processed_trap_count=3, items_received=[None] * 4)
         InventoryMixin._grant_new_trap_items(ctx)
         self.assertEqual(ctx._processed_trap_count, 3)

@@ -40,7 +40,7 @@ class TestGoalRuntime(unittest.TestCase):
                     core.on_goal.assert_not_called()
                     pine.mem[address] |= 0x40
                     # The native loader gate would previously skip world checks.
-                    with patch('worlds.rac_size_matters.core.core.service_traps'):
+                    with patch("worlds.rac_size_matters.core.core.service_traps"):
                         Core.tick(core)
                     self.assertIsNone(core.player_bolts._prev)
                     core.on_goal.assert_called_once()
@@ -66,12 +66,12 @@ class TestGoalRuntime(unittest.TestCase):
 
 
 class TestGoalStatus(unittest.TestCase):
-    @patch('worlds.rac_size_matters.client.context.asyncio.create_task')
+    @patch("worlds.rac_size_matters.client.context.asyncio.create_task")
     def test_playing_after_goal_does_not_downgrade_or_drop_other_messages(self, create_task):
         context = SimpleNamespace(finished_game=False, send_msgs=Mock())
-        goal = {'cmd': 'StatusUpdate', 'status': ClientStatus.CLIENT_GOAL}
-        playing = {'cmd': 'StatusUpdate', 'status': ClientStatus.CLIENT_PLAYING}
-        other = {'cmd': 'LocationChecks', 'locations': [123]}
+        goal = {"cmd": "StatusUpdate", "status": ClientStatus.CLIENT_GOAL}
+        playing = {"cmd": "StatusUpdate", "status": ClientStatus.CLIENT_PLAYING}
+        other = {"cmd": "LocationChecks", "locations": [123]}
         RACContext._on_worker_message(context, (protocol.SEND_MSGS, [goal]))
         self.assertTrue(context.finished_game)
         RACContext._on_worker_message(context, (protocol.SEND_MSGS, [playing, other]))

@@ -68,7 +68,7 @@ class TestVendorRuleParity(RACSizeMatterTestBase):
         self.assertEqual(json.loads(json.dumps(payload)), expected)
         decode(encode([{"cmd": "Connected", "slot_data": self.world.fill_slot_data()}]))
         state = self.multiworld.get_all_state(False)
-        for spot, original in originals:
+        for spot, _original in originals:
             self.assertFalse(spot.access_rule(state))
         unlocked = True
         for spot, original in originals:
@@ -94,11 +94,11 @@ class TestVendorRuleMenu(TestCase):
         self.weapons = SimpleNamespace(vendor_locations={}, titan_purchased={}, gadgets={},
                                        get_level=lambda name: 3)
         self.vendor = VendorInventory(None, SimpleNamespace(weapons=self.weapons),
-                                      SimpleNamespace(is_vendor_accessible=lambda name: name == "DREAMTIME"), Mock())
+                                      SimpleNamespace(), Mock())
         self.base = Rac5VendorLocations.DREAMTIME_SUCK
         self.titan = Rac5TitanVendorLocations.DREAMTIME_SUCK_TITAN
 
-    def test_rules_override_legacy_and_preserve_purchase_transition(self):
+    def test_rules_gate_base_then_titan_purchase(self):
         self.vendor.configure_rules({"version": 2, "regions": {}, "locations": {
             self.base: [MENU_REGION, ["has", "Infobot: Outpost Omega", 1]],
             self.titan: [MENU_REGION, ["has", "Progressive Challenge Mode", 1]],
@@ -113,16 +113,17 @@ class TestVendorRuleMenu(TestCase):
         self.weapons.titan_purchased["Suck Cannon"] = True
         self.assertEqual(self.vendor.purchasable_locations(), [])
 
-    def test_old_seed_fallback_and_reconnect_reset(self):
+    def test_reconnect_resets_rule_items(self):
+        self.vendor.rule_items = Counter({"Infobot: Outpost Omega": 1})
         self.vendor.configure_rules({"version": 2, "regions": {}, "locations": {}})
         self.assertEqual(self.vendor._purchasable_names(), [])
-        self.vendor.configure_rules(None)
-        self.assertIn("Suck Cannon", self.vendor._purchasable_names())
         self.assertEqual(self.vendor.rule_items, {})
 
     def test_unknown_version_is_rejected(self):
         with self.assertRaises(ValueError):
             self.vendor.configure_rules({"version": 1, "locations": {}})
+        with self.assertRaises(ValueError):
+            self.vendor.configure_rules(None)
 
     def test_mod_rule_and_item_sync(self):
         self.vendor.configure_rules({"version": 2, "regions": {"Gated": [[MENU_REGION, ["true"]]]}, "locations": {
