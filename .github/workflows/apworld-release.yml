@@ -55,6 +55,27 @@ on:
           - dynamicpine
           - secret_agent_clank
 
+      mod_files:
+        description: |
+          Mod files released as a separate .zip with their own changelog (must belong to the selected world):
+        type: choice
+        default: "none"
+        options:
+          - "none"
+          - "rac_size_matters/standalone_skins"
+
+      flags:
+        description: |
+          Add manifest flags as a comma-separated list. Like: "supports_deathlink, tracker_included". ("unready" added or removed based on if normal releases exist):
+        required: false
+        default: ""
+
+      authors:
+        description: |
+          Override authors as a comma-separated list:
+        required: false
+        default: ""
+
       minimum_ap_version:
         description: |
           Override minimum Archipelago version (blank = keep current):
@@ -64,12 +85,6 @@ on:
       maximum_ap_version:
         description: |
           Override maximum Archipelago version (blank = keep current):
-        required: false
-        default: ""
-
-      authors:
-        description: |
-          Override authors as a comma-separated list:
         required: false
         default: ""
 
@@ -109,29 +124,22 @@ on:
         type: boolean
         default: false
 
-      normal_fuzzer_runs:
-        description: |
-          Number of normal fuzzer generations (0 = disabled).
-        type: number
-        default: 0
-
-      determinism_fuzzer_runs:
-        description: |
-          Number of determinism fuzzer generations (0 = disabled).
-        type: number
-        default: 0
-
-      ut_fuzzer_runs:
-        description: |
-          Number of Universal Tracker fuzzer generations (0 = disabled).
-        type: number
-        default: 0
-
-      yamlless_ut_fuzzer_runs:
-        description: |
-          Number of Yamlless UT fuzzer generations (0 = disabled).
-        type: number
-        default: 0
+      fuzzer_preset:
+        description: Fuzzer preset (presets are defined in the workflow)
+        type: choice
+        default: "None"
+        options:
+          - "None"
+          - "Smoke"
+          - "All at 100"
+          - "All at 100 (no UT)"
+          - "All at 250"
+          - "All at 250 (no UT)"
+          - "All at 500"
+          - "All at 500 (no UT)"
+          - "All at 1000"
+          - "All at 1000 (no UT)"
+          - "Normal only at 100"
 
       fuzzer_jobs:
         description: |
@@ -144,6 +152,14 @@ on:
           Maximum seconds allowed per fuzzer generation.
         type: number
         default: 25
+
+      fuzzer_meta:
+        description: |
+          Optional meta YAML path, optionally followed by ':branch'.
+          Examples: 'meta.yaml' or 'config/fuzzer/meta.yaml:main'.
+          Blank disables meta.yaml. Without ':branch', the current workflow branch is used.
+        required: false
+        default: ""
 
       run_tests:
         description: |
@@ -213,6 +229,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           BUILD_ENVIRONMENT: ${{ inputs.build_environment }}
           WORLD: ${{ inputs.world }}
+          MOD_FILES: ${{ inputs.mod_files }}
         run: |
           python <<'PY'
           import os
@@ -222,6 +239,7 @@ jobs:
           branch = os.environ["BRANCH"]
           build_environment = os.environ["BUILD_ENVIRONMENT"]
           world = os.environ["WORLD"]
+          mod_files = os.environ["MOD_FILES"].strip()
 
           # --------------------------------------------------------------
           # Resolve source directory from the selected world
@@ -241,6 +259,30 @@ jobs:
                   "branch that holds this world."
               )
 
+          # --------------------------------------------------------------
+          # Resolve optional mod files
+          # --------------------------------------------------------------
+
+          mod_dir = ""
+          mod_name = ""
+
+          if mod_files and mod_files != "none":
+              mod_world, _, mod_name = mod_files.partition("/")
+
+              if mod_world != world or not re.fullmatch(r"[A-Za-z0-9_-]+", mod_name):
+                  raise SystemExit(
+                      f"Mod files '{mod_files}' do not belong to APWorld '{world}'."
+                  )
+
+              mod_path = source_dir / mod_name
+
+              if not mod_path.is_dir() or not any(mod_path.iterdir()):
+                  raise SystemExit(
+                      f"Mod files directory is missing or empty on branch '{branch}': {mod_path}"
+                  )
+
+              mod_dir = mod_path.as_posix()
+
           manifest_path = source_dir / "archipelago.json"
 
           print(f"Build environment : {build_environment}")
@@ -248,6 +290,7 @@ jobs:
           print(f"APWorld name      : {world}")
           print(f"Source directory  : {source_dir}")
           print(f"Manifest path     : {manifest_path}")
+          print(f"Mod files         : {mod_dir or 'none'}")
 
           print("")
           print("APWorld source files:")
@@ -265,6 +308,8 @@ jobs:
                   f"manifest_path={manifest_path.as_posix()}",
                   file=f,
               )
+              print(f"mod_dir={mod_dir}", file=f)
+              print(f"mod_name={mod_name}", file=f)
           PY
 
       ######################################################################
@@ -513,17 +558,98 @@ jobs:
           PY
 
       ######################################################################
+      # Resolve selected fuzzer preset
+      ######################################################################
+
+      - name: Resolve fuzzer preset
+        id: fuzzer_preset
+        env:
+          FUZZER_PRESET: ${{ inputs.fuzzer_preset }}
+        run: |
+          python <<'PY'
+          import os
+
+          fuzzers = (
+              "normal",
+              "determinism",
+              "no_restrictive_starts",
+              "check_collect_accessibility",
+              "check_gerpocalypse",
+              "check_indirect_conditions",
+              "check_item_location_count",
+              "check_lambda_capture",
+              "check_placement_item_location_refs",
+              "check_static_output_placement",
+              "ut",
+              "yamlless_ut",
+          )
+
+          def preset(**overrides):
+              config = dict.fromkeys(fuzzers, 0)
+              config.update(overrides)
+              return config
+
+          ut_fuzzers = {"ut", "yamlless_ut"}
+          def all_at(runs, include_ut=True):
+              return {
+                  name: runs if include_ut or name not in ut_fuzzers else 0
+                  for name in fuzzers
+              }
+
+          # Add or edit presets here. Every fuzzer defaults to disabled.
+          # The no-UT variants disable both Universal Tracker fuzzers.
+          presets = {
+              "None": preset(),
+              "Smoke": preset(
+                  normal=10,
+                  determinism=5,
+                  check_collect_accessibility=5,
+              ),
+              "All at 100": all_at(100),
+              "All at 100 (no UT)": all_at(100, include_ut=False),
+              "All at 250": all_at(250),
+              "All at 250 (no UT)": all_at(250, include_ut=False),
+              "All at 500": all_at(500),
+              "All at 500 (no UT)": all_at(500, include_ut=False),
+              "All at 1000": all_at(1000),
+              "All at 1000 (no UT)": all_at(1000, include_ut=False),
+              "Normal only at 100": preset(normal=100),
+          }
+
+          selected = os.environ["FUZZER_PRESET"]
+          if selected not in presets:
+              raise SystemExit(f"Unknown fuzzer preset: {selected}")
+
+          config = presets[selected]
+          print(f"Selected fuzzer preset: {selected}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              for name in fuzzers:
+                  print(f"{name}={config[name]}", file=output)
+                  print(f"{name}: {config[name]} runs")
+          PY
+
+      ######################################################################
       # Prepare fuzzer support
       ######################################################################
 
       - name: Prepare fuzzer support
-        if: ${{ inputs.normal_fuzzer_runs > 0 || inputs.determinism_fuzzer_runs > 0 || inputs.ut_fuzzer_runs > 0 || inputs.yamlless_ut_fuzzer_runs > 0 }}
+        if: ${{ steps.fuzzer_preset.outputs.normal > 0 || steps.fuzzer_preset.outputs.determinism > 0 || steps.fuzzer_preset.outputs.no_restrictive_starts > 0 || steps.fuzzer_preset.outputs.check_collect_accessibility > 0 || steps.fuzzer_preset.outputs.check_gerpocalypse > 0 || steps.fuzzer_preset.outputs.check_indirect_conditions > 0 || steps.fuzzer_preset.outputs.check_item_location_count > 0 || steps.fuzzer_preset.outputs.check_lambda_capture > 0 || steps.fuzzer_preset.outputs.check_placement_item_location_refs > 0 || steps.fuzzer_preset.outputs.check_static_output_placement > 0 || steps.fuzzer_preset.outputs.ut > 0 || steps.fuzzer_preset.outputs.yamlless_ut > 0 }}
         id: fuzzer_support
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
-          DETERMINISM_RUNS: ${{ inputs.determinism_fuzzer_runs }}
-          UT_RUNS: ${{ inputs.ut_fuzzer_runs }}
-          YAMLLESS_UT_RUNS: ${{ inputs.yamlless_ut_fuzzer_runs }}
+          DETERMINISM_RUNS: ${{ steps.fuzzer_preset.outputs.determinism }}
+          NO_RESTRICTIVE_STARTS_RUNS: ${{ steps.fuzzer_preset.outputs.no_restrictive_starts }}
+          CHECK_COLLECT_ACCESSIBILITY_RUNS: ${{ steps.fuzzer_preset.outputs.check_collect_accessibility }}
+          CHECK_GERPOCALYPSE_RUNS: ${{ steps.fuzzer_preset.outputs.check_gerpocalypse }}
+          CHECK_INDIRECT_CONDITIONS_RUNS: ${{ steps.fuzzer_preset.outputs.check_indirect_conditions }}
+          CHECK_ITEM_LOCATION_COUNT_RUNS: ${{ steps.fuzzer_preset.outputs.check_item_location_count }}
+          CHECK_LAMBDA_CAPTURE_RUNS: ${{ steps.fuzzer_preset.outputs.check_lambda_capture }}
+          CHECK_PLACEMENT_ITEM_LOCATION_REFS_RUNS: ${{ steps.fuzzer_preset.outputs.check_placement_item_location_refs }}
+          CHECK_STATIC_OUTPUT_PLACEMENT_RUNS: ${{ steps.fuzzer_preset.outputs.check_static_output_placement }}
+          UT_RUNS: ${{ steps.fuzzer_preset.outputs.ut }}
+          YAMLLESS_UT_RUNS: ${{ steps.fuzzer_preset.outputs.yamlless_ut }}
+          FUZZER_META_INPUT: ${{ inputs.fuzzer_meta }}
+          CURRENT_BRANCH: ${{ github.ref_name }}
         run: |
           FUZZER_SOURCE="$RUNNER_TEMP/archipelago-fuzzer"
           TRACKER_SOURCE="$RUNNER_TEMP/archipelago-tracker"
@@ -542,12 +668,163 @@ jobs:
             "$FUZZER_SOURCE/fuzz.py" \
             "$BUILD_ROOT/fuzz.py"
 
+          # Resolve an optional meta file once, then pass the same local copy
+          # to every selected fuzzer. Input format: path[:branch].
+          python <<'PY'
+          import os
+          import shutil
+          import subprocess
+          from pathlib import Path
+
+          spec = os.environ["FUZZER_META_INPUT"].strip()
+          workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          current_branch = os.environ["CURRENT_BRANCH"]
+          resolved_meta = ""
+
+          if spec:
+              if ":" in spec:
+                  path_text, branch = spec.rsplit(":", 1)
+                  branch = branch.strip() or current_branch
+              else:
+                  path_text = spec
+                  branch = current_branch
+
+              path_text = path_text.strip()
+              meta_relative_path = Path(path_text)
+
+              if (
+                  not path_text
+                  or meta_relative_path.is_absolute()
+                  or ".." in meta_relative_path.parts
+                  or path_text == "."
+              ):
+                  raise SystemExit(
+                      "Fuzzer meta path must be a file path relative to the repository root."
+                  )
+
+              check_branch = subprocess.run(
+                  ["git", "check-ref-format", "--branch", branch],
+                  capture_output=True,
+                  text=True,
+              )
+              if check_branch.returncode != 0:
+                  raise SystemExit(f"Invalid fuzzer meta branch: {branch}")
+
+              destination = (
+                  Path(os.environ["RUNNER_TEMP"])
+                  / "apworld-release-fuzzer-meta.yaml"
+              )
+
+              if branch == current_branch:
+                  source = (workspace / meta_relative_path).resolve()
+                  if workspace not in source.parents or not source.is_file():
+                      raise SystemExit(
+                          f"Fuzzer meta file does not exist in the current branch: {path_text}"
+                      )
+                  shutil.copy2(source, destination)
+              else:
+                  fetch = subprocess.run(
+                      ["git", "fetch", "--no-tags", "origin", f"refs/heads/{branch}"],
+                      capture_output=True,
+                      text=True,
+                  )
+                  if fetch.returncode != 0:
+                      raise SystemExit(
+                          f"Could not fetch fuzzer meta branch '{branch}': {fetch.stderr.strip()}"
+                      )
+
+                  show = subprocess.run(
+                      ["git", "show", f"FETCH_HEAD:{meta_relative_path.as_posix()}"],
+                      capture_output=True,
+                  )
+                  if show.returncode != 0:
+                      raise SystemExit(
+                          f"Could not read '{path_text}' from branch '{branch}'."
+                      )
+                  destination.write_bytes(show.stdout)
+
+              resolved_meta = str(destination)
+              print(f"Using fuzzer meta: {path_text}:{branch}")
+          else:
+              print("Fuzzer meta: disabled")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"meta_path={resolved_meta}", file=output)
+          PY
+
           if [ "$DETERMINISM_RUNS" -gt 0 ]; then
             mkdir -p "$BUILD_ROOT/hooks"
 
             cp \
               "$FUZZER_SOURCE/hooks/determinism.py" \
               "$BUILD_ROOT/hooks/determinism.py"
+          fi
+
+          if [ "$NO_RESTRICTIVE_STARTS_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/with_empty.py" \
+               "$BUILD_ROOT/hooks/with_empty.py"
+
+            # The upstream hook expects an Empty APWorld from its /ap container.
+            # Register a temporary empty loose world for this GitHub Actions runner.
+            EMPTY_WORLD_DIR="$BUILD_ROOT/worlds/empty"
+            if [ ! -e "$EMPTY_WORLD_DIR" ]; then
+              mkdir -p "$EMPTY_WORLD_DIR"
+              cat > "$EMPTY_WORLD_DIR/__init__.py" <<'EMPTY_WORLD_PY'
+          from worlds.AutoWorld import World
+
+          class EmptyWorld(World):
+              game = "Empty"
+              item_name_to_id = {}
+              location_name_to_id = {}
+          EMPTY_WORLD_PY
+              touch "$EMPTY_WORLD_DIR/.apworld-release-fuzzer-fixture"
+              echo "Installed temporary Empty world for no-restrictive-starts fuzzing."
+            else
+              echo "Using existing $EMPTY_WORLD_DIR for no-restrictive-starts fuzzing."
+            fi
+          fi
+
+          if [ "$CHECK_COLLECT_ACCESSIBILITY_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/collect_accessibility_test.py" \
+               "$BUILD_ROOT/hooks/collect_accessibility_test.py"
+          fi
+
+          if [ "$CHECK_GERPOCALYPSE_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/gerpocalypse.py" \
+               "$BUILD_ROOT/hooks/gerpocalypse.py"
+          fi
+
+          if [ "$CHECK_INDIRECT_CONDITIONS_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/indirect_conditions.py" \
+               "$BUILD_ROOT/hooks/indirect_conditions.py"
+          fi
+
+          if [ "$CHECK_ITEM_LOCATION_COUNT_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/item_location_count.py" \
+               "$BUILD_ROOT/hooks/item_location_count.py"
+          fi
+
+          if [ "$CHECK_LAMBDA_CAPTURE_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/detect_rule_variable_capture_issues.py" \
+               "$BUILD_ROOT/hooks/detect_rule_variable_capture_issues.py"
+          fi
+
+          if [ "$CHECK_PLACEMENT_ITEM_LOCATION_REFS_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/check_placement_item_location_references.py" \
+               "$BUILD_ROOT/hooks/check_placement_item_location_references.py"
+          fi
+
+          if [ "$CHECK_STATIC_OUTPUT_PLACEMENT_RUNS" -gt 0 ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/detect_output_placement_changes.py" \
+               "$BUILD_ROOT/hooks/detect_output_placement_changes.py"
           fi
 
           if [ "$UT_RUNS" -gt 0 ] || [ "$YAMLLESS_UT_RUNS" -gt 0 ]; then
@@ -601,6 +878,78 @@ jobs:
             fi
           fi
 
+          if [ "$NO_RESTRICTIVE_STARTS_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/with_empty.py" ]; then
+              echo "  $BUILD_ROOT/hooks/with_empty.py"
+            else
+              echo "::error::No-restrictive-starts hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_COLLECT_ACCESSIBILITY_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/collect_accessibility_test.py" ]; then
+              echo "  $BUILD_ROOT/hooks/collect_accessibility_test.py"
+            else
+              echo "::error::Collect-accessibility hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_GERPOCALYPSE_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/gerpocalypse.py" ]; then
+              echo "  $BUILD_ROOT/hooks/gerpocalypse.py"
+            else
+              echo "::error::GERPocalypse hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_INDIRECT_CONDITIONS_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/indirect_conditions.py" ]; then
+              echo "  $BUILD_ROOT/hooks/indirect_conditions.py"
+            else
+              echo "::error::Indirect-conditions hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_ITEM_LOCATION_COUNT_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/item_location_count.py" ]; then
+              echo "  $BUILD_ROOT/hooks/item_location_count.py"
+            else
+              echo "::error::Item-location-count hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_LAMBDA_CAPTURE_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/detect_rule_variable_capture_issues.py" ]; then
+              echo "  $BUILD_ROOT/hooks/detect_rule_variable_capture_issues.py"
+            else
+              echo "::error::Lambda-capture hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_PLACEMENT_ITEM_LOCATION_REFS_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/check_placement_item_location_references.py" ]; then
+              echo "  $BUILD_ROOT/hooks/check_placement_item_location_references.py"
+            else
+              echo "::error::Placement-item-location-reference hook was not installed."
+              exit 1
+            fi
+          fi
+
+          if [ "$CHECK_STATIC_OUTPUT_PLACEMENT_RUNS" -gt 0 ]; then
+            if [ -f "$BUILD_ROOT/hooks/detect_output_placement_changes.py" ]; then
+              echo "  $BUILD_ROOT/hooks/detect_output_placement_changes.py"
+            else
+              echo "::error::Static-output-placement hook was not installed."
+              exit 1
+            fi
+          fi
+
           if [ "$UT_RUNS" -gt 0 ] || [ "$YAMLLESS_UT_RUNS" -gt 0 ]; then
             if [ -f "$BUILD_ROOT/worlds/tracker/fuzzer_hook.py" ] && \
                [ -f "$BUILD_ROOT/worlds/tracker/TrackerCore.py" ] && \
@@ -613,26 +962,88 @@ jobs:
           fi
 
       ######################################################################
+      # Determine APWorld readiness
+      ######################################################################
+
+      - name: Determine APWorld readiness
+        id: readiness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORLD: ${{ steps.world.outputs.world }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          RELEASES=$(gh release list \
+            --limit 200 \
+            --json tagName,isDraft,isPrerelease \
+            --jq "
+              [
+                .[]
+                | select(.isDraft == false)
+                | select(.tagName | startswith(\"${WORLD}-v\"))
+              ]
+            ")
+
+          STABLE_COUNT=$(jq \
+            '[.[] | select(.isPrerelease == false)] | length' \
+            <<< "$RELEASES")
+
+          PRERELEASE_COUNT=$(jq \
+            '[.[] | select(.isPrerelease == true)] | length' \
+            <<< "$RELEASES")
+
+          ADD_UNREADY=false
+          REMOVE_UNREADY=false
+
+          # No stable release exists yet and the release being created
+          # is a prerelease -> world is still unready.
+          if [ "$STABLE_COUNT" -eq 0 ] && \
+             [ "$PRERELEASE" = "true" ]; then
+            ADD_UNREADY=true
+          fi
+
+          # The world previously had only prereleases and we are now
+          # creating the first stable release -> remove unready.
+          if [ "$STABLE_COUNT" -eq 0 ] && \
+             [ "$PRERELEASE_COUNT" -gt 0 ] && \
+             [ "$PRERELEASE" = "false" ]; then
+            REMOVE_UNREADY=true
+          fi
+
+          echo "Stable releases:     $STABLE_COUNT"
+          echo "Prerelease releases: $PRERELEASE_COUNT"
+          echo "Add unready:         $ADD_UNREADY"
+          echo "Remove unready:      $REMOVE_UNREADY"
+
+          echo "add_unready=$ADD_UNREADY" >> "$GITHUB_OUTPUT"
+          echo "remove_unready=$REMOVE_UNREADY" >> "$GITHUB_OUTPUT"
+
+      ######################################################################
       # Read / create / update manifest
       ######################################################################
 
       - name: Update APWorld manifest
         id: manifest
         env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          BUILD_ENVIRONMENT: ${{ inputs.build_environment }}
           WORLD: ${{ steps.world.outputs.world }}
           SOURCE_DIR: ${{ steps.world.outputs.source_dir }}
           BUMP: ${{ inputs.bump }}
           OVERRIDE_VERSION: ${{ inputs.world_version }}
           GAME_OVERRIDE: ${{ inputs.game }}
+          AUTHORS: ${{ inputs.authors }}
           MINIMUM: ${{ inputs.minimum_ap_version }}
           MAXIMUM: ${{ inputs.maximum_ap_version }}
-          AUTHORS: ${{ inputs.authors }}
           CLAMP: ${{ inputs.clamp_minimum_ap_version }}
+          FLAGS_INPUT: ${{ inputs.flags }}
+          ADD_UNREADY: ${{ steps.readiness.outputs.add_unready }}
+          REMOVE_UNREADY: ${{ steps.readiness.outputs.remove_unready }}
           STABLE_AP: ${{ steps.stable_ap.outputs.version }}
         run: |
           python <<'PY'
           import json
           import os
+          import re
           from pathlib import Path
 
           world = os.environ["WORLD"]
@@ -690,6 +1101,16 @@ jobs:
               manifest["world_version"] = "0.0.0"
 
           original = json.loads(json.dumps(manifest))
+
+          # Remove APContainer metadata from the source manifest.
+          # Build APWorlds adds these fields to the .apworld archive
+          for key in ("version", "compatible_version"):
+              if key in manifest:
+                  print(
+                      f"Removing '{key}' from source manifest; "
+                      "Build APWorlds adds it to the .apworld archive."
+                  )
+                  manifest.pop(key)
 
           # --------------------------------------------------------------
           # world_version
@@ -752,6 +1173,57 @@ jobs:
               ]
 
           # --------------------------------------------------------------
+          # Flags
+          # --------------------------------------------------------------
+
+          flags_input = os.environ["FLAGS_INPUT"].strip()
+
+          existing_flags = manifest.get("flags", [])
+
+          if not isinstance(existing_flags, list) or not all(
+              isinstance(flag, str)
+              for flag in existing_flags
+          ):
+              raise SystemExit(
+                  "'flags' in archipelago.json must be a list of strings."
+              )
+
+          flags = existing_flags.copy()
+
+          if flags_input:
+              for flag in flags_input.split(","):
+                  flag = flag.strip()
+
+                  if not flag:
+                      continue
+
+                  if not re.fullmatch(r"[A-Za-z0-9_-]+", flag):
+                      raise SystemExit(
+                          f"Invalid manifest flag: {flag}"
+                      )
+
+                  if flag not in flags:
+                      flags.append(flag)
+
+          # --------------------------------------------------------------
+          # Automatic unready handling
+          # --------------------------------------------------------------
+
+          if os.environ["ADD_UNREADY"] == "true":
+              if "unready" not in flags:
+                  flags.append("unready")
+
+          elif os.environ["REMOVE_UNREADY"] == "true":
+              flags = [
+                  flag
+                  for flag in flags
+                  if flag != "unready"
+              ]
+
+          if flags or "flags" in manifest:
+              manifest["flags"] = flags
+
+          # --------------------------------------------------------------
           # Clamp minimum AP version
           # --------------------------------------------------------------
 
@@ -789,6 +1261,8 @@ jobs:
           print("=" * 70)
 
           for key in (
+              "version",
+              "compatible_version",
               "game",
               "world_version",
               "minimum_ap_version",
@@ -816,6 +1290,12 @@ jobs:
                   file=f,
               )
           PY
+
+          if [ "$BUILD_ENVIRONMENT" != "local" ]; then
+            cp \
+              "$SOURCE_DIR/archipelago.json" \
+              "$BUILD_ROOT/worlds/$WORLD/archipelago.json"
+          fi
 
       ######################################################################
       # Sync updated manifest into the staged build copy
@@ -876,7 +1356,7 @@ jobs:
           templates = Path("Players/Templates")
           players = Path("Players")
 
-          # Archipelago strips <>:"/\|?* from template file names
+          # Archipelago strips <>:"/\\|?* from template file names
           # (Utils.get_file_safe_name), e.g. "Ratchet & Clank: Size Matters".
           safe_game = "".join(c for c in game if c not in '<>:"/\\|?*')
           game_template = templates / f"{safe_game}.yaml"
@@ -1014,17 +1494,24 @@ jobs:
       ######################################################################
 
       - name: Run fuzzer
-        if: ${{ inputs.normal_fuzzer_runs > 0 && steps.fuzzer_support.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.normal > 0 && steps.fuzzer_support.outcome == 'success' }}
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           WORLD: ${{ steps.world.outputs.world }}
           GAME: ${{ steps.manifest.outputs.game }}
-          FUZZER_RUNS: ${{ inputs.normal_fuzzer_runs }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.normal }}
           FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
           FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
           APFUZZ_OUT_DIR: fuzz_output/normal
         working-directory: ${{ steps.build_root.outputs.build_root }}
         run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
           echo "Running APWorld fuzzer:"
           echo "  Game:    $GAME"
           echo "  World:   $WORLD"
@@ -1037,24 +1524,32 @@ jobs:
             -r "$FUZZER_RUNS" \
             -j "$FUZZER_JOBS" \
             -t "$FUZZER_TIMEOUT" \
-            -g "$WORLD"
+            -g "$WORLD" \
+            "${META_ARGS[@]}"
 
       ######################################################################
       # Run determinism fuzzer
       ######################################################################
 
       - name: Run determinism fuzzer
-        if: ${{ inputs.determinism_fuzzer_runs > 0 && steps.fuzzer_support.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.determinism > 0 && steps.fuzzer_support.outcome == 'success' }}
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           WORLD: ${{ steps.world.outputs.world }}
           GAME: ${{ steps.manifest.outputs.game }}
-          FUZZER_RUNS: ${{ inputs.determinism_fuzzer_runs }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.determinism }}
           FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
           FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
           APFUZZ_OUT_DIR: fuzz_output/determinism
         working-directory: ${{ steps.build_root.outputs.build_root }}
         run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
           JOBS=$((FUZZER_JOBS / 2))
 
           if [ "$JOBS" -lt 1 ]; then
@@ -1076,24 +1571,280 @@ jobs:
             -j "$JOBS" \
             -t "$TIMEOUT" \
             -g "$WORLD" \
-            --hook hooks.determinism:Hook
+            --hook hooks.determinism:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run no-restrictive-starts fuzzer
+      ######################################################################
+
+      - name: Run no-restrictive-starts fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.no_restrictive_starts > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.no_restrictive_starts }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/no_restrictive_starts
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.with_empty:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run collect-accessibility fuzzer
+      ######################################################################
+
+      - name: Run collect-accessibility fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_collect_accessibility > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_collect_accessibility }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_collect_accessibility
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.collect_accessibility_test:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run GERPocalypse fuzzer
+      ######################################################################
+
+      - name: Run GERPocalypse fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_gerpocalypse > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_gerpocalypse }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_gerpocalypse
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.gerpocalypse:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run indirect-conditions fuzzer
+      ######################################################################
+
+      - name: Run indirect-conditions fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_indirect_conditions > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_indirect_conditions }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_indirect_conditions
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.indirect_conditions:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run item-location-count fuzzer
+      ######################################################################
+
+      - name: Run item-location-count fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_item_location_count > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_item_location_count }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_item_location_count
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.item_location_count:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run lambda-capture fuzzer
+      ######################################################################
+
+      - name: Run lambda-capture fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_lambda_capture > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_lambda_capture }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_lambda_capture
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.detect_rule_variable_capture_issues:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run placement-item-location-reference fuzzer
+      ######################################################################
+
+      - name: Run placement-item-location-reference fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_placement_item_location_refs > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_placement_item_location_refs }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_placement_item_location_refs
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.check_placement_item_location_references:Hook \
+            "${META_ARGS[@]}"
+
+      ######################################################################
+      # Run static-output-placement fuzzer
+      ######################################################################
+
+      - name: Run static-output-placement fuzzer
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.check_static_output_placement > 0 && steps.fuzzer_support.outcome == 'success' }}
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ steps.world.outputs.world }}
+          GAME: ${{ steps.manifest.outputs.game }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.check_static_output_placement }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/check_static_output_placement
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
+          python -O fuzz.py \
+            -r "$FUZZER_RUNS" \
+            -j "$FUZZER_JOBS" \
+            -t "$FUZZER_TIMEOUT" \
+            -g "$WORLD" \
+            --hook hooks.detect_output_placement_changes:Hook \
+            "${META_ARGS[@]}"
 
       ######################################################################
       # Run Universal Tracker fuzzer
       ######################################################################
 
       - name: Run UT fuzzer
-        if: ${{ inputs.ut_fuzzer_runs > 0 && steps.fuzzer_support.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.ut > 0 && steps.fuzzer_support.outcome == 'success' }}
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           WORLD: ${{ steps.world.outputs.world }}
           GAME: ${{ steps.manifest.outputs.game }}
-          FUZZER_RUNS: ${{ inputs.ut_fuzzer_runs }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.ut }}
           FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
           FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
           APFUZZ_OUT_DIR: fuzz_output/ut
         working-directory: ${{ steps.build_root.outputs.build_root }}
         run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
           echo "Running Universal Tracker fuzzer:"
           echo "  Game:    $GAME"
           echo "  World:   $WORLD"
@@ -1107,24 +1858,32 @@ jobs:
             -j "$FUZZER_JOBS" \
             -t "$FUZZER_TIMEOUT" \
             -g "$WORLD" \
-            --hook worlds.tracker.fuzzer_hook:Hook
+            --hook worlds.tracker.fuzzer_hook:Hook \
+            "${META_ARGS[@]}"
 
       ######################################################################
       # Run Yamlless Universal Tracker fuzzer
       ######################################################################
 
       - name: Run Yamlless UT fuzzer
-        if: ${{ inputs.yamlless_ut_fuzzer_runs > 0 && steps.fuzzer_support.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fuzzer_preset.outputs.yamlless_ut > 0 && steps.fuzzer_support.outcome == 'success' }}
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           WORLD: ${{ steps.world.outputs.world }}
           GAME: ${{ steps.manifest.outputs.game }}
-          FUZZER_RUNS: ${{ inputs.yamlless_ut_fuzzer_runs }}
+          FUZZER_RUNS: ${{ steps.fuzzer_preset.outputs.yamlless_ut }}
           FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
           FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer_support.outputs.meta_path }}
           APFUZZ_OUT_DIR: fuzz_output/yamlless_ut
         working-directory: ${{ steps.build_root.outputs.build_root }}
         run: |
+          META_ARGS=()
+
+          if [ -n "$FUZZER_META" ]; then
+            META_ARGS=(-m "$FUZZER_META")
+          fi
+
           echo "Running Yamlless Universal Tracker fuzzer:"
           echo "  Game:    $GAME"
           echo "  World:   $WORLD"
@@ -1138,20 +1897,27 @@ jobs:
             -j "$FUZZER_JOBS" \
             -t "$FUZZER_TIMEOUT" \
             -g "$WORLD" \
-            --hook worlds.tracker.fuzzer_hook:YamllessHook
+            --hook worlds.tracker.fuzzer_hook:YamllessHook \
+            "${META_ARGS[@]}"
 
       ######################################################################
       # Fuzzer summary
       ######################################################################
 
       - name: Fuzzer summary
-        if: ${{ always() && (inputs.normal_fuzzer_runs > 0 || inputs.determinism_fuzzer_runs > 0 || inputs.ut_fuzzer_runs > 0 || inputs.yamlless_ut_fuzzer_runs > 0) }}
+        if: ${{ always() && (steps.fuzzer_preset.outputs.normal > 0 || steps.fuzzer_preset.outputs.determinism > 0 || steps.fuzzer_preset.outputs.no_restrictive_starts > 0 || steps.fuzzer_preset.outputs.check_collect_accessibility > 0 || steps.fuzzer_preset.outputs.check_gerpocalypse > 0 || steps.fuzzer_preset.outputs.check_indirect_conditions > 0 || steps.fuzzer_preset.outputs.check_item_location_count > 0 || steps.fuzzer_preset.outputs.check_lambda_capture > 0 || steps.fuzzer_preset.outputs.check_placement_item_location_refs > 0 || steps.fuzzer_preset.outputs.check_static_output_placement > 0 || steps.fuzzer_preset.outputs.ut > 0 || steps.fuzzer_preset.outputs.yamlless_ut > 0) }}
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           WORLD: ${{ steps.world.outputs.world }}
+          FUZZER_PRESET: ${{ inputs.fuzzer_preset }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META_SPEC: ${{ inputs.fuzzer_meta }}
+          DETERMINISM_RUNS: ${{ steps.fuzzer_preset.outputs.determinism }}
         run: |
           python - "$BUILD_ROOT/fuzz_output" "$WORLD" <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
+          import os
           import sys
           from pathlib import Path
 
@@ -1161,11 +1927,31 @@ jobs:
           fuzzers = [
               ("normal", "Normal Fuzzer"),
               ("determinism", "Determinism Fuzzer"),
+              ("no_restrictive_starts", "No Restrictive Starts Fuzzer"),
+              ("check_collect_accessibility", "Collect Accessibility Fuzzer"),
+              ("check_gerpocalypse", "GERPocalypse Fuzzer"),
+              ("check_indirect_conditions", "Indirect Conditions Fuzzer"),
+              ("check_item_location_count", "Item Location Count Fuzzer"),
+              ("check_lambda_capture", "Lambda Capture Fuzzer"),
+              ("check_placement_item_location_refs", "Placement Item/Location References Fuzzer"),
+              ("check_static_output_placement", "Static Output Placement Fuzzer"),
               ("ut", "Universal Tracker Fuzzer"),
               ("yamlless_ut", "Yamlless UT Fuzzer"),
           ]
 
           print(f"## APWorld Fuzzer Results — `{world}`")
+          print()
+
+          print(f"**Preset:** {os.environ['FUZZER_PRESET']}")
+          print(f"**Parallel workers:** {os.environ['FUZZER_JOBS']}")
+          print(f"**Max time per generation:** {os.environ['FUZZER_TIMEOUT']} seconds")
+          meta_spec = os.environ["FUZZER_META_SPEC"].strip()
+          if meta_spec:
+              print(f"**meta.yaml:** `{meta_spec}`")
+          else:
+              print("**meta.yaml:** disabled")
+          if int(os.environ['DETERMINISM_RUNS']) > 0:
+              print("**Determinism settings:** half the configured workers (minimum 1); double the time limit")
           print()
 
           found_any = False
@@ -1235,7 +2021,7 @@ jobs:
       ######################################################################
 
       - name: Upload fuzzer output
-        if: ${{ always() && (inputs.normal_fuzzer_runs > 0 || inputs.determinism_fuzzer_runs > 0 || inputs.ut_fuzzer_runs > 0 || inputs.yamlless_ut_fuzzer_runs > 0) }}
+        if: ${{ always() && (steps.fuzzer_preset.outputs.normal > 0 || steps.fuzzer_preset.outputs.determinism > 0 || steps.fuzzer_preset.outputs.no_restrictive_starts > 0 || steps.fuzzer_preset.outputs.check_collect_accessibility > 0 || steps.fuzzer_preset.outputs.check_gerpocalypse > 0 || steps.fuzzer_preset.outputs.check_indirect_conditions > 0 || steps.fuzzer_preset.outputs.check_item_location_count > 0 || steps.fuzzer_preset.outputs.check_lambda_capture > 0 || steps.fuzzer_preset.outputs.check_placement_item_location_refs > 0 || steps.fuzzer_preset.outputs.check_static_output_placement > 0 || steps.fuzzer_preset.outputs.ut > 0 || steps.fuzzer_preset.outputs.yamlless_ut > 0) }}
         uses: actions/upload-artifact@v4
         with:
           name: apworld-fuzzer-output
@@ -1250,9 +2036,17 @@ jobs:
         if: ${{ always() && steps.fuzzer_support.outcome == 'success' }}
         env:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
-          DETERMINISM_RUNS: ${{ inputs.determinism_fuzzer_runs }}
-          UT_RUNS: ${{ inputs.ut_fuzzer_runs }}
-          YAMLLESS_UT_RUNS: ${{ inputs.yamlless_ut_fuzzer_runs }}
+          DETERMINISM_RUNS: ${{ steps.fuzzer_preset.outputs.determinism }}
+          NO_RESTRICTIVE_STARTS_RUNS: ${{ steps.fuzzer_preset.outputs.no_restrictive_starts }}
+          CHECK_COLLECT_ACCESSIBILITY_RUNS: ${{ steps.fuzzer_preset.outputs.check_collect_accessibility }}
+          CHECK_GERPOCALYPSE_RUNS: ${{ steps.fuzzer_preset.outputs.check_gerpocalypse }}
+          CHECK_INDIRECT_CONDITIONS_RUNS: ${{ steps.fuzzer_preset.outputs.check_indirect_conditions }}
+          CHECK_ITEM_LOCATION_COUNT_RUNS: ${{ steps.fuzzer_preset.outputs.check_item_location_count }}
+          CHECK_LAMBDA_CAPTURE_RUNS: ${{ steps.fuzzer_preset.outputs.check_lambda_capture }}
+          CHECK_PLACEMENT_ITEM_LOCATION_REFS_RUNS: ${{ steps.fuzzer_preset.outputs.check_placement_item_location_refs }}
+          CHECK_STATIC_OUTPUT_PLACEMENT_RUNS: ${{ steps.fuzzer_preset.outputs.check_static_output_placement }}
+          UT_RUNS: ${{ steps.fuzzer_preset.outputs.ut }}
+          YAMLLESS_UT_RUNS: ${{ steps.fuzzer_preset.outputs.yamlless_ut }}
         run: |
           rm -f "$BUILD_ROOT/fuzz.py"
 
@@ -1261,9 +2055,47 @@ jobs:
             rmdir "$BUILD_ROOT/hooks" 2>/dev/null || true
           fi
 
+          if [ "$NO_RESTRICTIVE_STARTS_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/with_empty.py"
+
+            if [ -f "$BUILD_ROOT/worlds/empty/.apworld-release-fuzzer-fixture" ]; then
+              rm -rf "$BUILD_ROOT/worlds/empty"
+            fi
+          fi
+
+          if [ "$CHECK_COLLECT_ACCESSIBILITY_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/collect_accessibility_test.py"
+          fi
+
+          if [ "$CHECK_GERPOCALYPSE_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/gerpocalypse.py"
+          fi
+
+          if [ "$CHECK_INDIRECT_CONDITIONS_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/indirect_conditions.py"
+          fi
+
+          if [ "$CHECK_ITEM_LOCATION_COUNT_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/item_location_count.py"
+          fi
+
+          if [ "$CHECK_LAMBDA_CAPTURE_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/detect_rule_variable_capture_issues.py"
+          fi
+
+          if [ "$CHECK_PLACEMENT_ITEM_LOCATION_REFS_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/check_placement_item_location_references.py"
+          fi
+
+          if [ "$CHECK_STATIC_OUTPUT_PLACEMENT_RUNS" -gt 0 ]; then
+            rm -f "$BUILD_ROOT/hooks/detect_output_placement_changes.py"
+          fi
+
           if [ "$UT_RUNS" -gt 0 ] || [ "$YAMLLESS_UT_RUNS" -gt 0 ]; then
             rm -rf "$BUILD_ROOT/worlds/tracker"
           fi
+
+          rmdir "$BUILD_ROOT/hooks" 2>/dev/null || true
 
       ######################################################################
       # Unit tests
@@ -1449,6 +2281,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           SOURCE_DIR: ${{ steps.world.outputs.source_dir }}
+          MOD_DIR: ${{ steps.world.outputs.mod_dir }}
+          MOD_NAME: ${{ steps.world.outputs.mod_name }}
         run: |
           python <<'PY'
           import os
@@ -1462,6 +2296,8 @@ jobs:
           repository = os.environ["REPOSITORY"]
           branch = os.environ["BRANCH"]
           source_dir = os.environ["SOURCE_DIR"]
+          mod_dir = os.environ["MOD_DIR"]
+          mod_name = os.environ["MOD_NAME"]
 
           print(f"APWorld:       {world}")
           print(f"Source dir:    {source_dir}")
@@ -1552,6 +2388,18 @@ jobs:
 
           """
 
+          if mod_dir:
+              mod_file_list = "\n".join(
+                  f"- `{path.name}`"
+                  for path in sorted(Path(mod_dir).iterdir())
+                  if path.is_file()
+              )
+              notes += (
+                  f"\n\n## {mod_name}\n\n"
+                  f"Download the files you need from the assets below:\n\n"
+                  f"{mod_file_list}\n"
+              )
+
           # --------------------------------------------------------------
           # Changelog
           # --------------------------------------------------------------
@@ -1577,6 +2425,9 @@ jobs:
                       "--",
                       source_dir,
                   ])
+
+                  if mod_dir:
+                      command.append(f":(exclude){mod_dir}")
 
               else:
                   command.extend([
@@ -1607,11 +2458,70 @@ jobs:
                   print(result.stderr)
 
               changelog = result.stdout.strip()
-
+              
               if changelog:
-                  notes += changelog
+                  change_count = len(changelog.splitlines())
               else:
-                  notes += "- No changes since previous release."
+                  change_count = 0
+                  changelog = "- No changes since previous release."
+              
+              previous_version = ""
+              if previous:
+                  previous_prefix = f"{world}-v"
+              
+                  if previous.startswith(previous_prefix):
+                      previous_version = "v" + previous[len(previous_prefix):]
+                  else:
+                      previous_version = previous
+              
+                  since_text = f" since {previous_version}"
+              else:
+                  since_text = ""
+              
+              change_word = "change" if change_count == 1 else "changes"
+              
+              summary = (
+                  f"📜 Summary ({change_count} {change_word}{since_text})"
+              )
+              
+              notes += (
+                  "<details>\n"
+                  f"<summary><strong>{summary}</strong></summary>\n\n"
+                  f"{changelog}\n\n"
+                  "</details>"
+              )
+
+              if mod_dir:
+                  mod_command = ["git", "log", "--no-merges", "--pretty=- %s (%h)"]
+
+                  if previous:
+                      mod_command.append(f"{previous}..HEAD")
+
+                  mod_command.extend(["--", mod_dir])
+
+                  mod_result = subprocess.run(
+                      mod_command,
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+
+                  if mod_result.returncode != 0:
+                      print("Warning: git log failed while generating the mod changelog:")
+                      print(mod_result.stderr)
+
+                  mod_changelog = mod_result.stdout.strip()
+                  mod_count = len(mod_changelog.splitlines()) if mod_changelog else 0
+                  mod_changelog = mod_changelog or "- No changes since previous release."
+                  mod_word = "change" if mod_count == 1 else "changes"
+
+                  notes += (
+                      "\n\n<details>\n"
+                      f"<summary><strong>🧩 {mod_name} ({mod_count} {mod_word}{since_text})"
+                      "</strong></summary>\n\n"
+                      f"{mod_changelog}\n\n"
+                      "</details>"
+                  )
 
               if compare_url:
                   notes += (
@@ -1635,6 +2545,8 @@ jobs:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           INCLUDE_PLAYER_YAML: ${{ inputs.include_player_yaml }}
           WORLD: ${{ steps.world.outputs.world }}
+          MOD_DIR: ${{ steps.world.outputs.mod_dir }}
+          MOD_NAME: ${{ steps.world.outputs.mod_name }}
         run: |
           mkdir -p release_files
 
@@ -1653,6 +2565,26 @@ jobs:
               "release_files/${WORLD}.yaml"
           fi
 
+          # Mod files are attached individually; subfolders are not released.
+          if [ -n "$MOD_DIR" ]; then
+            if find "$MOD_DIR" -mindepth 1 -type d | grep -q .; then
+              echo "::warning::Subfolders in $MOD_DIR are not released."
+            fi
+
+            find "$MOD_DIR" -maxdepth 1 -type f -print0 |
+              while IFS= read -r -d '' FILE; do
+                NAME=$(basename "$FILE")
+
+                if [ -e "release_files/$NAME" ]; then
+                  echo "::error::Mod file name clashes with another release file: $NAME"
+                  exit 1
+                fi
+
+                cp "$FILE" "release_files/$NAME"
+                echo "$NAME" >> mod_release_files.txt
+              done
+          fi
+
           echo "Release files:"
           ls -lh release_files
 
@@ -1661,6 +2593,8 @@ jobs:
           BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
           WORLD: ${{ steps.world.outputs.world }}
           INCLUDE_PLAYER_YAML: ${{ inputs.include_player_yaml }}
+          MOD_DIR: ${{ steps.world.outputs.mod_dir }}
+          MOD_NAME: ${{ steps.world.outputs.mod_name }}
         run: |
           APWORLD="$BUILD_ROOT/build/apworlds/${WORLD}.apworld"
       
@@ -1674,6 +2608,20 @@ jobs:
             exit 1
           fi
       
+          if [ -n "$MOD_DIR" ]; then
+            if [ ! -s mod_release_files.txt ]; then
+              echo "::error::No mod files were attached from $MOD_DIR"
+              exit 1
+            fi
+
+            while IFS= read -r NAME; do
+              if [ ! -f "release_files/$NAME" ]; then
+                echo "::error::Missing mod file: release_files/$NAME"
+                exit 1
+              fi
+            done < mod_release_files.txt
+          fi
+
           if [ ! -f release_notes.md ]; then
             echo "::error::Missing release notes: release_notes.md"
             exit 1
