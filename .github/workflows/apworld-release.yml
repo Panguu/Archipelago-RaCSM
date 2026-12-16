@@ -766,22 +766,23 @@ jobs:
                "$BUILD_ROOT/hooks/with_empty.py"
 
             # The upstream hook expects an Empty APWorld from its /ap container.
-            # Register a temporary empty loose world for this GitHub Actions runner.
-            EMPTY_WORLD_DIR="$BUILD_ROOT/worlds/empty"
-            if [ ! -e "$EMPTY_WORLD_DIR" ]; then
-              mkdir -p "$EMPTY_WORLD_DIR"
-              cat > "$EMPTY_WORLD_DIR/__init__.py" <<'EMPTY_WORLD_PY'
-          from worlds.AutoWorld import World
-
-          class EmptyWorld(World):
-              game = "Empty"
-              item_name_to_id = {}
-              location_name_to_id = {}
-          EMPTY_WORLD_PY
-              touch "$EMPTY_WORLD_DIR/.apworld-release-fuzzer-fixture"
-              echo "Installed temporary Empty world for no-restrictive-starts fuzzing."
+            # Install the repository's Empty APWorld (100 locations, 100 items) for this runner.
+            EMPTY_APWORLD_SOURCE="$GITHUB_WORKSPACE/custom_worlds/empty.apworld"
+            EMPTY_APWORLD_TARGET="$BUILD_ROOT/worlds/empty.apworld"
+            if [ ! -f "$EMPTY_APWORLD_SOURCE" ]; then
+              echo "::error::Empty APWorld not found: $EMPTY_APWORLD_SOURCE"
+              exit 1
+            fi
+            if [ -e "$BUILD_ROOT/worlds/empty" ]; then
+              echo "::error::$BUILD_ROOT/worlds/empty would clash with the Empty APWorld."
+              exit 1
+            fi
+            if [ ! -e "$EMPTY_APWORLD_TARGET" ]; then
+              cp "$EMPTY_APWORLD_SOURCE" "$EMPTY_APWORLD_TARGET"
+              touch "$BUILD_ROOT/worlds/.empty-apworld-fuzzer-fixture"
+              echo "Installed Empty APWorld for no-restrictive-starts fuzzing."
             else
-              echo "Using existing $EMPTY_WORLD_DIR for no-restrictive-starts fuzzing."
+              echo "Using existing $EMPTY_APWORLD_TARGET for no-restrictive-starts fuzzing."
             fi
           fi
 
@@ -2058,8 +2059,8 @@ jobs:
           if [ "$NO_RESTRICTIVE_STARTS_RUNS" -gt 0 ]; then
             rm -f "$BUILD_ROOT/hooks/with_empty.py"
 
-            if [ -f "$BUILD_ROOT/worlds/empty/.apworld-release-fuzzer-fixture" ]; then
-              rm -rf "$BUILD_ROOT/worlds/empty"
+            if [ -f "$BUILD_ROOT/worlds/.empty-apworld-fuzzer-fixture" ]; then
+              rm -f "$BUILD_ROOT/worlds/empty.apworld" "$BUILD_ROOT/worlds/.empty-apworld-fuzzer-fixture"
             fi
           fi
 

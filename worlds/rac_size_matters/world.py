@@ -206,7 +206,7 @@ class RACSizeMatterWorld(World):
     def _validate_sphere_zero(self) -> None:
         """Some starting planets have almost no checks reachable with the starting items; when the
         early items use them all up, nothing else can go in sphere 0 and fill always fails."""
-        if self.using_ut or self._other_players_have_locations():
+        if self.multiworld.players != 1 or self.using_ut:
             return
         self._validate_excluded_filler()
         self._validate_armour_set_progression()
@@ -224,14 +224,6 @@ class RACSizeMatterWorld(World):
             f"leaving nothing for the rest of the fill. Consider raising "
             f"{StartingWeapons.display_name} or {StartingGadgets.display_name}, changing "
             f"{RandomStartingPlanet.display_name}, or enabling more location options."
-        )
-
-    def _other_players_have_locations(self) -> bool:
-        """Worlds without locations, like the fuzzer's Empty world, can't take any of this world's items."""
-        return any(
-            self.multiworld.get_unfilled_locations(player)
-            for player in self.multiworld.player_ids
-            if player != self.player
         )
 
     def _validate_excluded_filler(self) -> None:

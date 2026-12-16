@@ -19,7 +19,7 @@ from worlds.rac_size_matters.pypine import Pine
 p = Pine()
 core = Core(p)
 core.planet.set_planet(1)
-print(json.dumps({
+print('REGION_RESULT=' + json.dumps({
     'game': address_maps.GAME_ID,
     'gate_game': core.native.gate.game_id,
     'frontend_game': core.native.starting_planet.game_id,
@@ -42,7 +42,7 @@ print(json.dumps({
                     capture_output=True, text=True, timeout=60, check=False,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                actual = json.loads(result.stdout.strip().splitlines()[-1])
+                actual = json.loads(result.stdout.rsplit("REGION_RESULT=", 1)[-1])
                 self.assertEqual(actual, {
                     "game": game, "gate_game": game, "frontend_game": game,
                     "health": health, "transition": transition,
