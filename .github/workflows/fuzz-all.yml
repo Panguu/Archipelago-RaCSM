@@ -203,6 +203,8 @@ jobs:
               https://github.com/FarisTheAncient/Archipelago.git "$TRACKER_SOURCE"
             git -C "$TRACKER_SOURCE" sparse-checkout set worlds/tracker
             cp -a "$TRACKER_SOURCE/worlds/tracker" "$BUILD_ROOT/worlds/tracker"
+            # TrackerSettings.player_files_path must exist; a fresh Archipelago clone has no Players folder.
+            mkdir -p "$BUILD_ROOT/Players"
           fi
 
           META_PATH=""
