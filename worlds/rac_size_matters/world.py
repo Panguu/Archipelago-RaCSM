@@ -95,7 +95,7 @@ class RACWeb(WebWorld):
 
 
 # Free sphere-0 slots at or below which one is reserved for an item that opens more locations.
-TIGHT_SPHERE_ZERO_SLOTS = 2
+TIGHT_SPHERE_ZERO_SLOTS = 8
 
 
 class RACSizeMatterWorld(World):
