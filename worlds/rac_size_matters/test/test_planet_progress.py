@@ -53,7 +53,7 @@ class TestPlanetProgress(unittest.TestCase):
         first = progress.describe(6, allowed, set())
         second = progress.describe(23, allowed, set())
         self.assertNotIn("Skyboard challenges:", first)
-        self.assertIn("Skyboard challenges: 0/4", second)
+        self.assertIn("Skyboard challenges: 0/4", plain(second))
         self.assertTrue(progress.on_destination(ALL_LOCATIONS[Cutscenes.OUTPOST_OMEGA_ESCAPE], 6))
         self.assertFalse(progress.on_destination(ALL_LOCATIONS[Cutscenes.OUTPOST_OMEGA_ESCAPE], 23))
         self.assertFalse(progress.on_destination(ALL_LOCATIONS[Cutscenes.OUTPOST_OMEGA_REMATCH], 6))
@@ -61,9 +61,13 @@ class TestPlanetProgress(unittest.TestCase):
 
     def test_goal_event_without_item_location_and_partial_goal_progress(self):
         goal = Cutscenes.QUODRONA_GOAL
-        self.assertEqual(progress.describe(10, set(), set(), (Goal.option_defeat_otto,)), "Goal condition: 0/1")
+        self.assertEqual(progress.describe(10, set(), set(), (Goal.option_defeat_otto,)),
+                         "\x90\x01Goal condition: \x90\x010/1\x90\x01")
         self.assertEqual(progress.describe(10, set(), set(), (Goal.option_defeat_otto,), {goal}),
-                         "\x90\x0eGoal condition: 1/1\x90\x01")
+                         "\x90\x01Goal condition: \x90\x0b1/1\x90\x01")
+        # The Otto event is never in UT's location list, so it must not read as unavailable.
+        self.assertEqual(progress.describe(10, set(), set(), (Goal.option_defeat_otto,), in_logic=set()),
+                         "\x90\x01Goal condition: \x90\x010/1\x90\x01")
         allowed = set(ALL_LOCATIONS)
         requirements = {
             n for n, loc in ALL_LOCATIONS.items()
@@ -72,7 +76,7 @@ class TestPlanetProgress(unittest.TestCase):
         }
         result = progress.describe(4, allowed, set(), (Goal.option_all_skill_points, Goal.option_all_clank_challenges),
                                    set(sorted(requirements)[:2]))
-        self.assertIn(f"Goal condition: 2/{len(requirements)}", result)
+        self.assertIn(f"Goal condition: 2/{len(requirements)}", plain(result))
         self.assertEqual(progress.describe(24, set(), set()), "No location checks on this planet.")
         self.assertIn("Waiting", progress.describe(1, None, set()))
 
@@ -152,21 +156,34 @@ class TestPlanetProgressColours(unittest.TestCase):
         return next(line for line in re.split("(?<!\x90)\n", result)
                     if plain(line).startswith(label + ":"))
 
-    def test_completed_groups_are_brown_and_others_stay_white(self):
+    def count(self, result, label):
+        return self.line(result, label).split(": ", 1)[1]
+
+    def test_label_is_white_and_count_is_green_when_complete_otherwise_white(self):
+        total = len(self.kalidon)
         result = progress.describe(3, self.kalidon, self.kalidon)
         self.assertEqual(self.line(result, "Titanium bolts"),
-                         f"\x90\x0eTitanium bolts: {len(self.kalidon)}/{len(self.kalidon)}\x90\x01")
+                         f"\x90\x01Titanium bolts: \x90\x0b{total}/{total}\x90\x01")
         self.assertEqual(self.line(progress.describe(3, self.kalidon, set()), "Titanium bolts"),
-                         f"Titanium bolts: 0/{len(self.kalidon)}")
+                         f"\x90\x01Titanium bolts: \x90\x010/{total}\x90\x01")
 
-    def test_an_unchecked_hint_turns_the_group_blue_until_it_is_complete(self):
+    def test_an_unchecked_hint_turns_the_count_blue_until_it_is_complete(self):
         hinted = sorted(self.kalidon)[0]
-        result = progress.describe(3, self.kalidon, set(), hinted={hinted})
-        self.assertTrue(self.line(result, "Titanium bolts").startswith("\x90\x0aTitanium bolts: 0/"))
+        result = progress.describe(3, self.kalidon, set(), hinted={hinted}, in_logic=set())
+        self.assertTrue(self.count(result, "Titanium bolts").startswith("\x90\x0a0/"))
         checked_hint = progress.describe(3, self.kalidon, {hinted}, hinted={hinted})
-        self.assertFalse(self.line(checked_hint, "Titanium bolts").startswith("\x90"))
+        self.assertTrue(self.count(checked_hint, "Titanium bolts").startswith("\x90\x01"))
         done = progress.describe(3, self.kalidon, self.kalidon, hinted={hinted})
-        self.assertTrue(self.line(done, "Titanium bolts").startswith("\x90\x0e"))
+        self.assertTrue(self.count(done, "Titanium bolts").startswith("\x90\x0b"))
+
+    def test_count_is_red_only_when_nothing_remaining_is_in_logic(self):
+        first, *rest = sorted(self.kalidon)
+        unavailable = progress.describe(3, self.kalidon, {first}, in_logic={first})
+        self.assertTrue(self.count(unavailable, "Titanium bolts").startswith("\x90\x03"))
+        reachable = progress.describe(3, self.kalidon, set(), in_logic={rest[0]})
+        self.assertTrue(self.count(reachable, "Titanium bolts").startswith("\x90\x01"))
+        no_tracker = progress.describe(3, self.kalidon, set())
+        self.assertTrue(self.count(no_tracker, "Titanium bolts").startswith("\x90\x01"))
 
     def test_colour_escapes_reach_memory_as_single_bytes(self):
         from types import SimpleNamespace

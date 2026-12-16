@@ -47,6 +47,8 @@ class RACContext(CommonContext):
         # Latest state per kind, replayed into a restarted worker.
         self._worker_state: dict[str, tuple] = {}
         self._stored_for_worker: dict[str, Any] = {}
+        self._in_logic: set[str] | None = None
+        self.update_callback = self._on_tracker_update
 
     def start_worker(self) -> None:
         self._worker.start(asyncio.get_running_loop())
@@ -137,11 +139,18 @@ class RACContext(CommonContext):
         await self.get_username()
         await self.send_connect(game=self.game)
 
+    def _on_tracker_update(self, in_logic_locations: list[str]) -> bool:
+        self._in_logic = set(in_logic_locations)
+        self._to_worker((protocol.IN_LOGIC, self._in_logic), remember=True)
+        return True
+
     def _send_locations(self) -> None:
         self._to_worker((protocol.LOCATIONS, set(self.checked_locations), set(self.server_locations)),
                         remember=True)
 
     def on_package(self, cmd: str, args: dict[str, Any]) -> None:
+        if cmd == "Connected":
+            self._in_logic = None
         super().on_package(cmd, args)
 
         if cmd in ("LocationInfo", "DataPackage", "RoomUpdate"):
@@ -181,6 +190,8 @@ class RACContext(CommonContext):
                 "pine_port": self._dynamic_pine_port(),
             }), remember=True)
             self._send_locations()
+            if self._in_logic is not None:
+                self._to_worker((protocol.IN_LOGIC, self._in_logic), remember=True)
             return
 
         if cmd in ("Retrieved", "SetReply") and self.slot is not None:

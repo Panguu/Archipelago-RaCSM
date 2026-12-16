@@ -8,9 +8,11 @@ from ..locations.shared import PLANET_ORDER
 from ..options import Goal
 
 DESTINATIONS = dict(enumerate(PLANET_ORDER[:10], 1)) | {23: Rac5Planets.OUTPOST_OMEGA, 24: Rac5Planets.HIG_TREEHOUSE}
-# Native text colour table slots: 14 is dark brown (the table has no grey), 10 is blue.
-COMPLETE_COLOUR = 0x0E
+# Native text colour table slots (EE 0xF47304): 1 white, 3 red, 10 blue, 11 green.
+WHITE = 0x01
+UNAVAILABLE_COLOUR = 0x03
 HINTED_COLOUR = 0x0A
+COMPLETE_COLOUR = 0x0B
 # First match wins: cutscenes also carry the mission tag, and challenge skill
 # points must remain skill points rather than being counted as races/challenges.
 CATEGORIES = (
@@ -51,24 +53,27 @@ def on_destination(location, destination):
     return True
 
 
-def _line(label, names, done, hinted):
-    text = f"{label}: {len(names & done)}/{len(names)}"
-    if names <= done:
+def _line(label, names, done, hinted, in_logic, allowed):
+    remaining = names - done
+    if not remaining:
         colour = COMPLETE_COLOUR
-    elif (names - done) & hinted:
+    elif remaining & hinted:
         colour = HINTED_COLOUR
+    elif in_logic is not None and remaining & allowed and not remaining & in_logic:
+        colour = UNAVAILABLE_COLOUR
     else:
-        return text
-    return f"\x90{chr(colour)}{text}\x90\x01"
+        colour = WHITE
+    return f"\x90{chr(WHITE)}{label}: \x90{chr(colour)}{len(names & done)}/{len(names)}\x90{chr(WHITE)}"
 
 
-def describe(destination, allowed, checked, goals=(), goal_completed=(), hinted=()):
+def describe(destination, allowed, checked, goals=(), goal_completed=(), hinted=(), in_logic=None):
     if allowed is None:
         return "Waiting for seed location data..."
-    checked, hinted = set(checked), set(hinted)
+    allowed, checked, hinted = set(allowed), set(checked), set(hinted)
+    in_logic = None if in_logic is None else set(in_logic)
     groups = defaultdict(set)
     goal_locations = set()
-    for name in set(allowed):
+    for name in allowed:
         location = ALL_LOCATIONS.get(name)
         if location is None or not on_destination(location, destination):
             continue
@@ -81,11 +86,12 @@ def describe(destination, allowed, checked, goals=(), goal_completed=(), hinted=
     if destination == 10 and Goal.option_defeat_otto in goals:
         # Otto is an event rather than a scouted location in a Defeat Otto seed.
         goal_locations.add(Rac5CutsceneLocations.QUODRONA_GOAL)
-    lines = [_line(label, names, checked, hinted)
+    lines = [_line(label, names, checked, hinted, in_logic, allowed)
              for label in [*(label for label, _ in CATEGORIES), "Other checks"]
              if (names := groups.get(label))]
     if goal_locations:
-        lines.append(_line("Goal condition", goal_locations, checked | set(goal_completed), hinted))
+        lines.append(_line("Goal condition", goal_locations, checked | set(goal_completed), hinted,
+                           in_logic, allowed))
     return "\n".join(lines) if lines else "No location checks on this planet."
 
 

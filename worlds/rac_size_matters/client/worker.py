@@ -113,6 +113,7 @@ class GameWorker(
         self._pending_trap_links: deque[str] = deque(maxlen=64)
         self._debug_messages = False
         self._challenge_defaults_written = False
+        self._in_logic: set[str] | None = None
 
         self._ammo_link_enabled = False
         self._last_ammo_link_push: float = 0.0
@@ -140,7 +141,7 @@ class GameWorker(
         wiring = self._wiring
         goal_completed = wiring.skill_points.completed | wiring.clank.completed | wiring.missions.completed
         return describe(destination, wiring.native.allowed_locations, self._checked_location_names(),
-                        wiring.options.goals, goal_completed, self._hinted_location_names())
+                        wiring.options.goals, goal_completed, self._hinted_location_names(), self._in_logic)
 
     def _hints_key(self) -> str:
         return f"_read_hints_{self.team}_{self.slot}"
@@ -292,6 +293,8 @@ class GameWorker(
                 await self._receive_ring_link(data)
             if "TrapLink" in tags:
                 await self._receive_trap_link(data)
+        elif kind == protocol.IN_LOGIC:
+            self._in_logic = set(args[0])
         elif kind == protocol.VENDOR_REWARDS:
             self.vendor_scouts.rewards = dict(args[0])
         elif kind == protocol.ITEM_SENT:
@@ -313,6 +316,7 @@ class GameWorker(
         self.slot_data = payload["slot_data"]
         self.slot_info = payload["slot_info"]
         self.player_names = payload["player_names"]
+        self._in_logic = None
         self.checked_locations = set(payload["checked_locations"])
         self.server_locations = set(payload["server_locations"])
         self.ap_connected = True

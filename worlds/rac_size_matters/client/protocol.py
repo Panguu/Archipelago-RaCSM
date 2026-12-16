@@ -16,6 +16,7 @@ STORED = "stored"                  # (updated: dict[str, Any])
 BOUNCED = "bounced"                # (tags: list[str], data: dict)
 VENDOR_REWARDS = "vendor_rewards"  # (rewards: dict[int, VendorReward])
 ITEM_SENT = "item_sent"            # (item_name: str, player_name: str, trap: bool)
+IN_LOGIC = "in_logic"              # (location_names: set[str]), from Universal Tracker
 CALL = "call"  # (method: str, args: tuple), worker cmd_* methods only
 SHUTDOWN = "shutdown"
 
