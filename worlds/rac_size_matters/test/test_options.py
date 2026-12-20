@@ -49,6 +49,7 @@ class TestLinkOptions(OptionsTestBase):
         self.assertTrue(data["ring_link"])
         self.assertTrue(data["trap_link"])
         self.assertEqual(data["trap_weight"]["Trap: No Clank"], 0)
+        self.assertEqual(data["ring_link_base"], 1000)
 
 
 class TestProgressiveItems(OptionsTestBase):

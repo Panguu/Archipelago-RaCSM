@@ -33,6 +33,7 @@ class LinkContext(PineMixin, DeathLinkMixin, RingLinkMixin, TrapLinkMixin):
         self._items_received_ready = self._save_data_received = True
         self._connection_sync_pending = False
         self._ring_link_enabled = self._trap_link_enabled = True
+        self._ring_link_base = 100
         self._trap_link_seen = set()
         self.slot_data = {}
         self._pine_lock = asyncio.Lock()
@@ -66,6 +67,21 @@ class RingLinkTests(unittest.IsolatedAsyncioTestCase):
         self.ctx._last_ring_link_push = 0
         self.ctx._maybe_sync_ring_link()
         await asyncio.sleep(0)
+
+    async def test_base_scales_rings_and_is_clamped(self):
+        c = self.ctx
+        c._wiring.player_bolts.multiplier = 4
+        c._set_ring_link_base(1000)
+        before = c.pine.value
+        c.pine.value += 4000
+        c._wiring.player_bolts.apply_boost()
+        await self.flush()
+        self.assertEqual(c.send_msgs.call_args.args[0][0]["data"]["amount"], 4)
+        self.assertEqual(c.pine.value - before, 16000)
+        c._set_ring_link_base(5)
+        self.assertEqual(c._ring_link_base, 100)
+        c._set_ring_link_base(10**6)
+        self.assertEqual(c._ring_link_base, 10000)
 
     async def test_multiplier_and_fractional_pickups(self):
         c = self.ctx

@@ -21,6 +21,18 @@ class LinkCommandParsingTests(unittest.TestCase):
             self.assertFalse(command("invalid"))
             processor.ctx.call_worker.assert_not_called()
 
+    def test_ringlink_base_multiplier_bounds(self):
+        processor = RACCommandProcessor(SimpleNamespace(call_worker=Mock()))
+        self.assertTrue(processor._cmd_ringlink_base_multiplier(""))
+        processor.ctx.call_worker.assert_called_with("cmd_ringlink_base_multiplier", None)
+        for value in ("100", " 2500 ", "10000"):
+            self.assertTrue(processor._cmd_ringlink_base_multiplier(value))
+            processor.ctx.call_worker.assert_called_with("cmd_ringlink_base_multiplier", int(value))
+        processor.ctx.call_worker.reset_mock()
+        for value in ("99", "10001", "abc", "1.5"):
+            self.assertFalse(processor._cmd_ringlink_base_multiplier(value))
+        processor.ctx.call_worker.assert_not_called()
+
 
 class LinkCommandStateTests(unittest.IsolatedAsyncioTestCase):
     async def test_status_is_read_only_and_explicit_states_are_idempotent(self):
