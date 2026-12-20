@@ -36,8 +36,8 @@ def player_text(player, limit=30):
 
 
 def receipt_text(item, sender, flags=0):
-    return b"Received " + item_text(item, flags) + b"\nfrom " + player_text(sender) + b"\0"
+    return b"Received " + item_text(item, flags) + b"\n from " + player_text(sender) + b"\0"
 
 
 def sent_text(item, receiver, flags=0):
-    return b"Sent " + item_text(item, flags) + b"\nto " + player_text(receiver) + b"\0"
+    return b"Sent " + item_text(item, flags) + b"\n to " + player_text(receiver) + b"\0"

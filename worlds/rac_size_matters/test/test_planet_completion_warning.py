@@ -28,15 +28,14 @@ class TestPlanetCompletionWarning(unittest.TestCase):
                     core = self.core(planet, set(required) - {missing})
                     core._warn_missing_planet_requirements()
                     core._warn_missing_planet_requirements()
-                    self.assertEqual(core.notify.call_count, 2)
+                    self.assertEqual(core.notify.call_count, 1)
                     pages = [call.args[0] for call in core.notify.call_args_list]
-                    self.assertEqual(" ".join(pages).replace("\n", " "),
-                        "you currently dont have the completion requirements for this planet, "
-                        "press R1 + R2 + L1 + L2 and Select to open planet select menu")
-                    self.assertEqual(format_text(pages[1]).rstrip(b"\0"), pages[1].encode("ascii"))
+                    self.assertEqual(" ".join(pages),
+                        "Press L1+L2+R1+R2+Select for planet menu")
                     for page in pages:
-                        self.assertEqual(format_text(page).rstrip(b"\0").replace(b"\n", b" "),
-                                         page.replace("\n", " ").encode("ascii"))
+                        # The native prompt is single-line, so no page may be wrapped.
+                        self.assertLessEqual(len(page), 42)
+                        self.assertEqual(format_text(page).rstrip(b"\0"), page.encode("ascii"))
                     self.assertEqual({call.args[1] for call in core.notify.call_args_list}, {planet})
 
     def test_planet_scoped_notifications_drop_after_leaving(self):
@@ -71,4 +70,4 @@ class TestPlanetCompletionWarning(unittest.TestCase):
         core._warn_missing_planet_requirements()
         core._completion_warning_pending = True
         core._warn_missing_planet_requirements()
-        self.assertEqual(core.notify.call_count, 4)
+        self.assertEqual(core.notify.call_count, 2)

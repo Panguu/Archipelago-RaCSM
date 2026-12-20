@@ -339,9 +339,8 @@ class Core:
             0x09: (Rac5Gadgets.HYPERSHOT, Rac5Gadgets.POLARIZER, Rac5Gadgets.SHRINK_RAY),
         }.get(planet_id, ())
         if any(not self._ap_owned_gadgets.get(name, False) for name in requirements):
-            # Separate HUD pages keep the full warning within the native text limit.
-            self.notify("you currently dont have the completion requirements for this planet,", planet_id)
-            self.notify("press R1 + R2 + L1 + L2 and Select\nto open planet select menu", planet_id)
+            # The native prompt draws one line and ignores newlines, so keep it within 42 characters.
+            self.notify("Press L1+L2+R1+R2+Select for planet menu", planet_id)
 
     def tick(self) -> None:
         """One poll cycle. Errors propagate so the caller sees connection problems."""
