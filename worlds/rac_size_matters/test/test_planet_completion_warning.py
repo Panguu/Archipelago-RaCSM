@@ -1,9 +1,11 @@
 import unittest
+from collections import deque
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from ..constants import Rac5Gadgets
 from ..core.core import Core
+from ..core.native_runtime import NativeRuntime
 from ..core.patches.item_toast import format_text
 
 
@@ -28,12 +30,29 @@ class TestPlanetCompletionWarning(unittest.TestCase):
                     core._warn_missing_planet_requirements()
                     self.assertEqual(core.notify.call_count, 2)
                     pages = [call.args[0] for call in core.notify.call_args_list]
-                    self.assertEqual(" ".join(pages),
+                    self.assertEqual(" ".join(pages).replace("\n", " "),
                         "you currently dont have the completion requirements for this planet, "
                         "press R1 + R2 + L1 + L2 and Select to open planet select menu")
+                    self.assertEqual(format_text(pages[1]).rstrip(b"\0"), pages[1].encode("ascii"))
                     for page in pages:
                         self.assertEqual(format_text(page).rstrip(b"\0").replace(b"\n", b" "),
-                                         page.encode("ascii"))
+                                         page.replace("\n", " ").encode("ascii"))
+                    self.assertEqual({call.args[1] for call in core.notify.call_args_list}, {planet})
+
+    def test_planet_scoped_notifications_drop_after_leaving(self):
+        runtime = NativeRuntime.__new__(NativeRuntime)
+        runtime.notifications = deque()
+        runtime.notify("warning", 6)
+        runtime.notify("item")
+        runtime.vendor = SimpleNamespace(planet=SimpleNamespace(planet_id=None))
+        runtime._drop_stale_notifications()
+        self.assertEqual(len(runtime.notifications), 2)
+        runtime.vendor.planet.planet_id = 6
+        runtime._drop_stale_notifications()
+        self.assertEqual(len(runtime.notifications), 2)
+        runtime.vendor.planet.planet_id = 9
+        runtime._drop_stale_notifications()
+        self.assertEqual(list(runtime.notifications), [("item", None)])
 
     def test_complete_inventory_and_other_planets_are_silent(self):
         for planet, gadgets in ((6, (Rac5Gadgets.SHRINK_RAY,)),
