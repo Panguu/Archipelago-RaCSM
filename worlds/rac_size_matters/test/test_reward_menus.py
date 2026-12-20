@@ -98,11 +98,11 @@ class TestRewardMenus(unittest.TestCase):
         scouts = SimpleNamespace(for_location=lambda n: reward if n == name else None)
         baseline = bytes(p.data)
         menu.tick(Menu.MOD_VENDOR, scouts)
-        self.assertEqual(self.value(p, text, 100), b"\x90\x0dProgressive Lacerator\x90\x01")
+        self.assertEqual(self.value(p, text, 100), b"\x90\x04Progressive Lacerator\x90\x01")
         self.assertEqual(self.value(p, text, 101), b"useful item for \x90\x0bPlayer 1\x90\x01")
         reward = VendorReward(1, 3, 2, "Bolts", "Player 2", 0)
         menu.tick(Menu.MOD_VENDOR, scouts)
-        self.assertEqual(self.value(p, text, 100), b"\x90\x0dBolts\x90\x01")
+        self.assertEqual(self.value(p, text, 100), b"\x90\x01Bolts\x90\x01")
         self.assertEqual(self.value(p, text, 101), b"item for \x90\x0bPlayer 2\x90\x01")
         menu.tick(Menu.CLOSED, scouts)
         self.assertEqual(bytes(p.data), baseline)
@@ -133,7 +133,7 @@ class TestRewardMenus(unittest.TestCase):
                     baseline = bytes(p.data)
                     menu.tick(Menu.CLANK_CHALLENGES if clank else Menu.SKYBOARD_MENU, scouts)
                     self.assertEqual(self.value(p, text, desc),
-                                     b"Beat to unlock \x90\x0dProgressive Lacerator\x90\x01"
+                                     b"Beat to unlock \x90\x04Progressive Lacerator\x90\x01"
                                      b" for \x90\x0bPlayer 1\x90\x01")
                     menu.close()
                     self.assertEqual(bytes(p.data), baseline)
@@ -172,9 +172,17 @@ class TestRewardColours(unittest.TestCase):
         from ..core.notifications import item_text, player_text, receipt_text, sent_text
 
         trap = VendorReward(1, 2, 1, "Mirror Trap", "Player 1", 4)
-        self.assertEqual(trap.title, item_text("Mirror Trap", True))
+        self.assertEqual(trap.title, item_text("Mirror Trap", 4))
         self.assertTrue(trap.title.startswith(b"\x90\x03"))
         self.assertIn(player_text("Player 1"), trap.challenge_description)
-        self.assertIn(item_text("Mirror Trap", True), receipt_text("Mirror Trap", "Player 1", True))
-        self.assertIn(item_text("Mirror Trap", True), sent_text("Mirror Trap", "Player 1", True))
+        self.assertIn(item_text("Mirror Trap", 4), receipt_text("Mirror Trap", "Player 1", 4))
+        self.assertIn(item_text("Mirror Trap", 4), sent_text("Mirror Trap", "Player 1", 4))
         self.assertTrue(player_text("Player 1").startswith(b"\x90\x0b"))
+
+    def test_item_colour_by_classification(self):
+        from ..core.notifications import item_text
+
+        for flags, colour in ((0, b"\x90\x01"), (1, b"\x90\x04"), (2, b"\x90\x0a"), (3, b"\x90\x04"),
+                              (4, b"\x90\x03"), (5, b"\x90\x03"), (6, b"\x90\x03")):
+            with self.subTest(flags=flags):
+                self.assertTrue(item_text("Item", flags).startswith(colour + b"Item"))

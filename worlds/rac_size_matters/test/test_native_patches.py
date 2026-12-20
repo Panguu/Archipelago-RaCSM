@@ -322,9 +322,9 @@ class NativePatchTests(unittest.TestCase):
 
     def test_receipt_colours_and_control_byte_sanitization(self):
         normal = receipt_text("Lacerator", "Player\x90\nTwo")
-        self.assertIn(b"\x90\x0dLacerator", normal)
+        self.assertIn(b"\x90\x01Lacerator", normal)
         self.assertIn(b"\x90\x0bPlayer??Two", normal)
-        self.assertIn(b"\x90\x03Trap", receipt_text("Trap", "Sender", True))
+        self.assertIn(b"\x90\x03Trap", receipt_text("Trap", "Sender", 4))
         formatted = item_toast.format_text(receipt_text("X" * 200, "Y" * 200))
         self.assertLessEqual(len(formatted), 96)
         self.assertEqual(formatted[-1], 0)
