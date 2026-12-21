@@ -6,7 +6,6 @@ from .display_text import TextColour
 PROGRESSION_FLAG = 0b001
 USEFUL_FLAG = 0b010
 TRAP_FLAG = 0b100
-FILLER_FLAG = 0b1000
 
 def _clean(value, limit):
     value = "".join(c if 32 <= ord(c) < 127 else "?" for c in str(value))
@@ -21,9 +20,7 @@ def item_colour(flags):
         return TextColour.LIGHT_PURPLE
     if flags & USEFUL_FLAG:
         return TextColour.TEAL
-    if flags & FILLER_FLAG:
-        return TextColour.GREEN
-    return TextColour.WHITE
+    return TextColour.GREEN
 
 
 def item_text(item, flags=0, limit=32):
