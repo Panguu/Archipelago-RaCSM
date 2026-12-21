@@ -131,7 +131,9 @@ class HasExpAccess(Rule[TWorld], game="Ratchet & Clank: Size Matters"):
             HasAll(Rac5Infobots.CHALLAX, Rac5Gadgets.POLARIZER, Rac5Gadgets.SHRINK_RAY),
             HasAll(Rac5Infobots.METALIS, Rac5Gadgets.POLARIZER),
             HasAll(Rac5Infobots.KALIDON, Rac5Gadgets.HYPERSHOT),
-            HasAny(Rac5Infobots.POKITARU, Rac5Infobots.RYLLUS, Rac5Infobots.OUTPOST_OMEGA),
+            HasAny(Rac5Infobots.POKITARU, Rac5Infobots.RYLLUS),
+            HasAll(Rac5Infobots.OUTPOST_OMEGA, Rac5Gadgets.HYPERSHOT, Rac5Gadgets.SPROUT_O_MATIC),
+            HasAll(Rac5Infobots.OUTPOST_OMEGA, Rac5Gadgets.SHRINK_RAY)
         ).resolve(world)
 
 
