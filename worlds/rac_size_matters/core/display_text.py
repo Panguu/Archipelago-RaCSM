@@ -2,16 +2,23 @@ import asyncio
 import struct
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
+from . import address_maps
+from .address_maps import (
+    MULTI_LINE_TEXT_BOX_BY_PLANET,
+    SMALL_TEXT_BOX_BY_PLANET,
+)
 if TYPE_CHECKING:
     from ..pypine import Pine
 
 
 class TextColour:
     YELLOW  = bytes([0x90, 0x10])
-    PURPLE = bytes([0x90, 0x04])
+    PURPLE = bytes([0x90, 0x0D])
+    LIGHT_PURPLE = bytes([0x90, 0x05])
     RED = bytes([0x90, 0x03])
     BLUE = bytes([0x90, 0x0A])
+    GREEN = bytes([0x90, 0x0B])
+    TEAL = bytes([0x90, 0x06])
     ORANGE = bytes([0x90, 0x02])
     WHITE  = bytes([0x90, 0x01])
 
@@ -24,12 +31,6 @@ def colored_text(*parts: bytes | str) -> bytes:
     buf.append(0x00)
     return bytes(buf)
 
-
-from . import address_maps
-from .address_maps import (
-    MULTI_LINE_TEXT_BOX_BY_PLANET,
-    SMALL_TEXT_BOX_BY_PLANET,
-)
 
 
 @dataclass(frozen=True)

@@ -6,13 +6,9 @@ from ..locations import ALL_LOCATIONS
 from ..locations.model import TIERED_SKILL_POINT_CATEGORIES
 from ..locations.shared import PLANET_ORDER
 from ..options import Goal
+from .display_text import TextColour
 
 DESTINATIONS = dict(enumerate(PLANET_ORDER[:10], 1)) | {23: Rac5Planets.OUTPOST_OMEGA, 24: Rac5Planets.HIG_TREEHOUSE}
-# Native text colour table slots (EE 0xF47304): 1 white, 3 red, 10 blue, 11 green.
-WHITE = 0x01
-UNAVAILABLE_COLOUR = 0x03
-HINTED_COLOUR = 0x0A
-COMPLETE_COLOUR = 0x0B
 # First match wins: cutscenes also carry the mission tag, and challenge skill
 # points must remain skill points rather than being counted as races/challenges.
 CATEGORIES = (
@@ -56,14 +52,15 @@ def on_destination(location, destination):
 def _line(label, names, done, hinted, in_logic, allowed):
     remaining = names - done
     if not remaining:
-        colour = COMPLETE_COLOUR
+        colour = TextColour.GREEN
     elif remaining & hinted:
-        colour = HINTED_COLOUR
+        colour = TextColour.BLUE
     elif in_logic is not None and remaining & allowed and not remaining & in_logic:
-        colour = UNAVAILABLE_COLOUR
+        colour = TextColour.RED
     else:
-        colour = WHITE
-    return f"\x90{chr(WHITE)}{label}: \x90{chr(colour)}{len(names & done)}/{len(names)}\x90{chr(WHITE)}"
+        colour = TextColour.WHITE
+    white = TextColour.WHITE.decode("latin-1")
+    return f"{white}{label}: {colour.decode('latin-1')}{len(names & done)}/{len(names)}{white}"
 
 
 def describe(destination, allowed, checked, goals=(), goal_completed=(), hinted=(), in_logic=None):

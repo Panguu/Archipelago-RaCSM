@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from ..client.vendor_scouts import VendorReward, VendorScouts
 from ..core import vendor_presentation as native
+from ..core.display_text import TextColour
 from ..core.patches.asm import packed
 from .test_native_patches import Memory
 
@@ -23,7 +24,7 @@ class TestVendorPresentation(unittest.TestCase):
         self.assertEqual(scouts.for_purchase(0, 4).recipient_slot, 2)
         self.assertEqual(scouts.for_purchase(2, 4).recipient_slot, 3)
         self.assertIsNone(scouts.for_purchase(1, 4))
-        self.assertEqual(scouts.for_purchase(0, 4).title, b"\x90\x04Item 200 from game 2\x90\x01")
+        self.assertEqual(scouts.for_purchase(0, 4).title, TextColour.PURPLE + b"Item 200 from game 2\x90\x01")
 
     def test_retail_module_resolution(self):
         fixtures = json.loads((Path(__file__).parent / "fixtures/vendor_presentation_us.json").read_text())
@@ -80,7 +81,7 @@ class TestVendorPresentation(unittest.TestCase):
         self.assertEqual(memory.read_int32(rows + 4), 1)
         self.assertEqual(memory.read_bytes(rows + 12, 16), packed(*offer[3:]))
         self.assertEqual(memory.read_bytes(rows + 28, 28), packed(*ammo))
-        self.assertIn(b"\x90\x04Progressive Sword\x90\x01\0", memory.read_bytes(description, len(vanilla)))
+        self.assertIn(TextColour.PURPLE + b"Progressive Sword\x90\x01\0", memory.read_bytes(description, len(vanilla)))
         self.assertIn(b"For \x90\x0bOther Player\x90\x01\0", memory.read_bytes(description, len(vanilla)))
         self.assertEqual(memory.read_bytes(render + native.TITAN_TITLE_BRANCH_OFFSET, 4),
                          native.SCOUTED_TITLE_BRANCH if kind == 2 else native.TITAN_TITLE_BRANCH)

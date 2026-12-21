@@ -2,6 +2,8 @@
 import struct
 from importlib.resources import files
 
+from worlds.rac_size_matters.core.display_text import TextColour
+
 from .notifications import item_text, player_text
 from .patches.asm import packed
 from .patches.plan import supported_game_id
@@ -10,7 +12,10 @@ _ICON_ROOT = files(__package__.rsplit(".", 1)[0]).joinpath("images", "icons")
 ICON_STYLES = ("original", "purple", "blue", "grey")
 _icon_style = "original"
 _icon_cache: dict[str, tuple[bytes, bytes]] = {}
-
+PROGRESSION_FLAG = 0b001
+USEFUL_FLAG = 0b010
+TRAP_FLAG = 0b100
+FILLER_FLAG = 0b1000
 
 def _load_icon(style):
     cached = _icon_cache.get(style)
@@ -170,7 +175,15 @@ class VendorPresentation:
         # Visible characters left after both colour pairs, "For " and two terminators.
         room = capacity - 14
         player = player_text(reward.recipient_name, min(30, max(4, room // 2)))
-        recipient = b"For " + player + b"\0"
+        if reward.flags & TRAP_FLAG:
+            description = TextColour.RED + b"A big old trap" + TextColour.WHITE
+        elif reward.flags & PROGRESSION_FLAG:
+            description = TextColour.LIGHT_PURPLE + b"A Progression Item " + TextColour.WHITE
+        elif reward.flags & USEFUL_FLAG:
+            description = TextColour.TEAL + b"A Useful Item " + TextColour.WHITE
+        else:
+            description = TextColour.GREEN + b"A Filler Item " + TextColour.WHITE
+        recipient = description + b"For " + player + b"\0"
         title = item_text(reward.item_name, reward.flags, min(96, max(4, room - (len(player) - 4)))) + b"\0"
         payload = (title + recipient).ljust(capacity, b"\0")
         if row[6] == 2:

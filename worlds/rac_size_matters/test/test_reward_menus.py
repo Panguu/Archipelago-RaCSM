@@ -7,6 +7,7 @@ from ..client.vendor_scouts import VendorReward, VendorScouts
 from ..constants import Rac5ClankChallenges as C, Rac5SkyboardChallenges as S
 from ..core import reward_menus as native
 from ..core.menu import MenuStateValue as Menu
+from ..core.display_text import TextColour
 from ..core.native_runtime import NativeRuntime
 from ..core.patches.asm import packed
 from ..core.vendor_presentation import RENDER_SIGNATURE, VendorPresentation
@@ -98,7 +99,7 @@ class TestRewardMenus(unittest.TestCase):
         scouts = SimpleNamespace(for_location=lambda n: reward if n == name else None)
         baseline = bytes(p.data)
         menu.tick(Menu.MOD_VENDOR, scouts)
-        self.assertEqual(self.value(p, text, 100), b"\x90\x04Progressive Lacerator\x90\x01")
+        self.assertEqual(self.value(p, text, 100), TextColour.PURPLE + b"Progressive Lacerator\x90\x01")
         self.assertEqual(self.value(p, text, 101), b"useful item for \x90\x0bPlayer 1\x90\x01")
         reward = VendorReward(1, 3, 2, "Bolts", "Player 2", 0)
         menu.tick(Menu.MOD_VENDOR, scouts)
@@ -133,7 +134,7 @@ class TestRewardMenus(unittest.TestCase):
                     baseline = bytes(p.data)
                     menu.tick(Menu.CLANK_CHALLENGES if clank else Menu.SKYBOARD_MENU, scouts)
                     self.assertEqual(self.value(p, text, desc),
-                                     b"Beat to unlock \x90\x04Progressive Lacerator\x90\x01"
+                                     b"Beat to unlock " + TextColour.PURPLE + b"Progressive Lacerator\x90\x01"
                                      b" for \x90\x0bPlayer 1\x90\x01")
                     menu.close()
                     self.assertEqual(bytes(p.data), baseline)
@@ -182,7 +183,7 @@ class TestRewardColours(unittest.TestCase):
     def test_item_colour_by_classification(self):
         from ..core.notifications import item_text
 
-        for flags, colour in ((0, b"\x90\x01"), (1, b"\x90\x04"), (2, b"\x90\x0a"), (3, b"\x90\x04"),
-                              (4, b"\x90\x03"), (5, b"\x90\x03"), (6, b"\x90\x03")):
+        for flags, colour in ((0, TextColour.WHITE), (1, TextColour.PURPLE), (2, TextColour.TEAL),
+                              (3, TextColour.PURPLE), (4, TextColour.RED), (5, TextColour.RED), (6, TextColour.RED)):
             with self.subTest(flags=flags):
                 self.assertTrue(item_text("Item", flags).startswith(colour + b"Item"))
