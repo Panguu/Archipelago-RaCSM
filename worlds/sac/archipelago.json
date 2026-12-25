@@ -1,8 +1,6 @@
 {
-    "compatible_version": 7,
-    "version": 7,
     "game": "Secret Agent Clank",
-    "world_version": "0.1.0",
+    "world_version": "0.2.0",
     "authors": [
         "Pangu",
         "Amondo"
