@@ -1,0 +1,351 @@
+######################################################################
+# Manual full fuzz run, modelled on ionium-ap/Archipelago-index's /ci fuzz
+# https://github.com/ionium-ap/Archipelago-index/blob/main/.github/workflows/trigger.yml
+# Runs every fuzzer variant from apworld-release.yml in parallel.
+######################################################################
+
+name: Fuzz All
+
+on:
+  workflow_dispatch:
+    inputs:
+      world:
+        description: APWorld to fuzz (folder under worlds/)
+        required: true
+        type: choice
+        options:
+          - rac_size_matters
+          - rac_size_matters_psp
+          - rac_odd_couple
+          - dynamicpine
+          - sac
+
+      build_environment:
+        description: "AP environment: latest (newest stable), main (upstream), local (branch)"
+        type: choice
+        default: "latest"
+        options:
+          - "latest"
+          - "main"
+          - "local"
+
+      runs_full:
+        description: Runs for the full variants (normal, no restrictive starts)
+        type: number
+        default: 5000
+
+      runs_check:
+        description: Runs for every other variant (determinism, check hooks, UT)
+        type: number
+        default: 500
+
+      fuzzer_jobs:
+        description: Parallel fuzzer workers per variant
+        type: number
+        default: 4
+
+      fuzzer_timeout:
+        description: Maximum seconds allowed per generation
+        type: number
+        default: 25
+
+      fuzzer_meta:
+        description: Optional meta YAML path relative to the repository root (blank disables)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-all-${{ github.ref }}-${{ inputs.world }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  fuzz:
+    name: ${{ matrix.title }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: normal, title: Normal, size: full, hook: "", hook_file: "" }
+          - { id: no_restrictive_starts, title: No Restrictive Starts, size: full, hook: "hooks.with_empty:Hook", hook_file: with_empty.py }
+          - { id: determinism, title: Determinism, size: check, hook: "hooks.determinism:Hook", hook_file: determinism.py }
+          - { id: check_collect_accessibility, title: Collect Accessibility, size: check, hook: "hooks.collect_accessibility_test:Hook", hook_file: collect_accessibility_test.py }
+          - { id: check_gerpocalypse, title: GERPocalypse, size: check, hook: "hooks.gerpocalypse:Hook", hook_file: gerpocalypse.py }
+          - { id: check_indirect_conditions, title: Indirect Conditions, size: check, hook: "hooks.indirect_conditions:Hook", hook_file: indirect_conditions.py }
+          - { id: check_item_location_count, title: Item Location Count, size: check, hook: "hooks.item_location_count:Hook", hook_file: item_location_count.py }
+          - { id: check_lambda_capture, title: Lambda Capture, size: check, hook: "hooks.detect_rule_variable_capture_issues:Hook", hook_file: detect_rule_variable_capture_issues.py }
+          - { id: check_placement_item_location_refs, title: Placement Item/Location References, size: check, hook: "hooks.check_placement_item_location_references:Hook", hook_file: check_placement_item_location_references.py }
+          - { id: check_static_output_placement, title: Static Output Placement, size: check, hook: "hooks.detect_output_placement_changes:Hook", hook_file: detect_output_placement_changes.py }
+          - { id: ut, title: Universal Tracker, size: check, hook: "worlds.tracker.fuzzer_hook:Hook", hook_file: "" }
+          - { id: yamlless_ut, title: Yamlless Universal Tracker, size: check, hook: "worlds.tracker.fuzzer_hook:YamllessHook", hook_file: "" }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          submodules: recursive
+
+      - name: Prepare Archipelago build environment
+        id: build_root
+        env:
+          BUILD_ENVIRONMENT: ${{ inputs.build_environment }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$BUILD_ENVIRONMENT" in
+            local)
+              echo "Using current repository as the Archipelago build environment."
+              echo "build_root=." >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            latest)
+              BRANCH=$(gh release view --repo ArchipelagoMW/Archipelago --json tagName --jq .tagName)
+              ;;
+            main)
+              BRANCH=main
+              ;;
+            *)
+              echo "::error::Unknown build environment: $BUILD_ENVIRONMENT"
+              exit 1
+              ;;
+          esac
+
+          rm -rf .archipelago-build
+          echo "Cloning Archipelago $BRANCH"
+          git clone --depth 1 --branch "$BRANCH" https://github.com/ArchipelagoMW/Archipelago.git .archipelago-build
+          git -C .archipelago-build log -1 --oneline
+          echo "build_root=.archipelago-build" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Stage APWorld
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          WORLD: ${{ inputs.world }}
+        run: |
+          if [ ! -d "worlds/$WORLD" ]; then
+            echo "::error::APWorld directory does not exist: worlds/$WORLD"
+            exit 1
+          fi
+
+          if [ "$BUILD_ROOT" = "." ]; then
+            exit 0
+          fi
+
+          DESTINATION="$BUILD_ROOT/worlds/$WORLD"
+          rm -rf "$DESTINATION"
+          mkdir -p "$DESTINATION"
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='release_notes.md' \
+            --exclude='release_files/' \
+            --exclude='build/' \
+            --exclude='.pytest_cache/' \
+            --exclude='__pycache__/' \
+            --exclude='*.pyc' \
+            "worlds/$WORLD/" \
+            "$DESTINATION/"
+
+      - name: Install Archipelago requirements
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "setuptools>=75,<81"
+          python ModuleUpdate.py --yes --force
+          python -m pip install --upgrade --force-reinstall typing_extensions==4.15.0
+
+      - name: Install fuzzer
+        id: fuzzer
+        env:
+          BUILD_ROOT: ${{ steps.build_root.outputs.build_root }}
+          VARIANT: ${{ matrix.id }}
+          HOOK_FILE: ${{ matrix.hook_file }}
+          FUZZER_META_INPUT: ${{ inputs.fuzzer_meta }}
+        run: |
+          FUZZER_SOURCE="$RUNNER_TEMP/archipelago-fuzzer"
+          rm -rf "$FUZZER_SOURCE"
+          git clone --depth 1 --branch workflow https://github.com/jacobmix/Archipelago-fuzzer.git "$FUZZER_SOURCE"
+          cp "$FUZZER_SOURCE/fuzz.py" "$BUILD_ROOT/fuzz.py"
+          python -m py_compile "$BUILD_ROOT/fuzz.py"
+
+          if [ -n "$HOOK_FILE" ]; then
+            mkdir -p "$BUILD_ROOT/hooks"
+            cp "$FUZZER_SOURCE/hooks/$HOOK_FILE" "$BUILD_ROOT/hooks/$HOOK_FILE"
+          fi
+
+          if [ "$VARIANT" = "no_restrictive_starts" ]; then
+            # The upstream hook expects an Empty APWorld (100 locations, 100 items) from its /ap container.
+            if [ -e "$BUILD_ROOT/worlds/empty" ]; then
+              echo "::error::$BUILD_ROOT/worlds/empty would clash with the Empty APWorld."
+              exit 1
+            fi
+            cp "$GITHUB_WORKSPACE/custom_worlds/empty.apworld" "$BUILD_ROOT/worlds/empty.apworld"
+          fi
+
+          if [ "$VARIANT" = "ut" ] || [ "$VARIANT" = "yamlless_ut" ]; then
+            if [ -e "$BUILD_ROOT/worlds/tracker" ]; then
+              echo "::error::Build environment already contains worlds/tracker."
+              exit 1
+            fi
+            TRACKER_SOURCE="$RUNNER_TEMP/archipelago-tracker"
+            rm -rf "$TRACKER_SOURCE"
+            git clone --depth 1 --filter=blob:none --sparse --branch tracker \
+              https://github.com/FarisTheAncient/Archipelago.git "$TRACKER_SOURCE"
+            git -C "$TRACKER_SOURCE" sparse-checkout set worlds/tracker
+            cp -a "$TRACKER_SOURCE/worlds/tracker" "$BUILD_ROOT/worlds/tracker"
+            # TrackerSettings.player_files_path must exist; a fresh Archipelago clone has no Players folder.
+            mkdir -p "$BUILD_ROOT/Players"
+          fi
+
+          META_PATH=""
+          META_INPUT="$(echo "$FUZZER_META_INPUT" | xargs)"
+          if [ -n "$META_INPUT" ]; then
+            case "$META_INPUT" in
+              /*|*..*)
+                echo "::error::Fuzzer meta path must be relative to the repository root."
+                exit 1
+                ;;
+            esac
+            if [ ! -f "$GITHUB_WORKSPACE/$META_INPUT" ]; then
+              echo "::error::Fuzzer meta file does not exist: $META_INPUT"
+              exit 1
+            fi
+            META_PATH="$RUNNER_TEMP/fuzz-all-meta.yaml"
+            cp "$GITHUB_WORKSPACE/$META_INPUT" "$META_PATH"
+          fi
+          echo "meta_path=$META_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Run ${{ matrix.title }} fuzzer
+        working-directory: ${{ steps.build_root.outputs.build_root }}
+        env:
+          WORLD: ${{ inputs.world }}
+          VARIANT: ${{ matrix.id }}
+          HOOK: ${{ matrix.hook }}
+          RUNS: ${{ matrix.size == 'full' && inputs.runs_full || inputs.runs_check }}
+          JOBS: ${{ inputs.fuzzer_jobs }}
+          TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ steps.fuzzer.outputs.meta_path }}
+          APFUZZ_OUT_DIR: fuzz_output/${{ matrix.id }}
+        run: |
+          # Determinism generates every seed twice, so it gets half the workers and twice the time.
+          if [ "$VARIANT" = "determinism" ]; then
+            JOBS=$(( JOBS / 2 > 0 ? JOBS / 2 : 1 ))
+            TIMEOUT=$(( TIMEOUT * 2 ))
+          fi
+
+          ARGS=(-r "$RUNS" -j "$JOBS" -t "$TIMEOUT" -g "$WORLD")
+          if [ -n "$HOOK" ]; then
+            ARGS+=(--hook "$HOOK")
+          fi
+          if [ -n "$FUZZER_META" ]; then
+            ARGS+=(-m "$FUZZER_META")
+          fi
+
+          echo "World: $WORLD  Variant: $VARIANT  Runs: $RUNS  Jobs: $JOBS  Timeout: ${TIMEOUT}s"
+          python -O fuzz.py "${ARGS[@]}"
+
+      - name: Upload fuzzer output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-all-${{ matrix.id }}
+          path: ${{ steps.build_root.outputs.build_root }}/fuzz_output
+          if-no-files-found: ignore
+
+  summary:
+    name: Summary
+    needs: fuzz
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download fuzzer output
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fuzz-all-*
+          path: fuzz_output
+          merge-multiple: true
+
+      - name: Write summary
+        env:
+          WORLD: ${{ inputs.world }}
+          BUILD_ENVIRONMENT: ${{ inputs.build_environment }}
+          RUNS_FULL: ${{ inputs.runs_full }}
+          RUNS_CHECK: ${{ inputs.runs_check }}
+          FUZZER_JOBS: ${{ inputs.fuzzer_jobs }}
+          FUZZER_TIMEOUT: ${{ inputs.fuzzer_timeout }}
+          FUZZER_META: ${{ inputs.fuzzer_meta }}
+        run: |
+          python - fuzz_output <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          variants = [
+              ("normal", "Normal"),
+              ("no_restrictive_starts", "No Restrictive Starts"),
+              ("determinism", "Determinism"),
+              ("check_collect_accessibility", "Collect Accessibility"),
+              ("check_gerpocalypse", "GERPocalypse"),
+              ("check_indirect_conditions", "Indirect Conditions"),
+              ("check_item_location_count", "Item Location Count"),
+              ("check_lambda_capture", "Lambda Capture"),
+              ("check_placement_item_location_refs", "Placement Item/Location References"),
+              ("check_static_output_placement", "Static Output Placement"),
+              ("ut", "Universal Tracker"),
+              ("yamlless_ut", "Yamlless Universal Tracker"),
+          ]
+
+          print(f"## Fuzz All — `{os.environ['WORLD']}`")
+          print()
+          print(f"**AP environment:** {os.environ['BUILD_ENVIRONMENT']}  ")
+          print(f"**Runs:** {os.environ['RUNS_FULL']} full, {os.environ['RUNS_CHECK']} check  ")
+          print(f"**Workers:** {os.environ['FUZZER_JOBS']}, **timeout:** {os.environ['FUZZER_TIMEOUT']}s  ")
+          print(f"**meta.yaml:** {os.environ['FUZZER_META'].strip() or 'disabled'}")
+          print()
+          print("| Variant | Success | Failures | Timeouts | Ignored | Avg time |")
+          print("|---|---:|---:|---:|---:|---:|")
+
+          failing = []
+          for directory, title in variants:
+              report_path = root / directory / "report.json"
+              if not report_path.exists():
+                  print(f"| {title} | — | — | — | — | no report |")
+                  continue
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              stats = report["stats"]
+              timing = report.get("generation_time")
+              average = f"{timing['average']:.3f}s" if timing else "—"
+              icon = "❌ " if stats["failure"] else ""
+              print(
+                  f"| {icon}{title} | {stats['success']} | {stats['failure']} | "
+                  f"{stats['timeout']} | {stats['ignored']} | {average} |"
+              )
+              if stats["failure"]:
+                  failing.append((title, report))
+
+          for title, report in failing:
+              print()
+              print(f"<details><summary>{title}: {report['stats']['failure']} failure(s)</summary>")
+              print()
+              for game, errors in (report.get("errors") or {}).items():
+                  for error, yamls in list(errors.items())[:20]:
+                      message = error.strip().splitlines()[-1][:300] if error.strip() else "unknown error"
+                      print(f"- **{game}** `{len(yamls)}x` {message}")
+              print()
+              print("</details>")
+
+          print()
+          print("Full logs and failing YAMLs are in the `fuzz-all-*` artifacts.")
+          PY

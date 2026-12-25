@@ -1,0 +1,67 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACMissionLocations,
+    SACSkillPointLocations,
+    SACSpecialChallengeLocations,
+)
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+REGION = CaseRegion(SACCases.VENANTONIO_CANALS, (
+    SACLocation(
+        name=SACSpecialChallengeLocations.VENANTONIO_CANALS_VEHICLE_GREAT_ESCAPE,
+        index=197,
+        type=SACLocationType.SPECIAL_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACSpecialChallengeLocations.VENANTONIO_CANALS_VEHICLE_SPEEDBOATING,
+        index=198,
+        type=SACLocationType.SPECIAL_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACSpecialChallengeLocations.VENANTONIO_CANALS_VEHICLE_THREADING_THE_NEEDLE,
+        index=199,
+        type=SACLocationType.SPECIAL_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.VENANTONIO_CANALS_COMPLETE,
+        index=200,
+        type=SACLocationType.CASE_COMPLETE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.VENANTONIO_CANALS_DANGER_OFF_STARBOARD,
+        index=201,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.VENANTONIO_CANALS_POWER_JET_BOATING,
+        index=202,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.VENANTONIO_CANALS_EVASIVE_MANEUVERS,
+        index=203,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.VENANTONIO_CANALS_DEEP_SIX,
+        index=204,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.VENANTONIO_CANALS_WAKE_OF_DESTRUCTION,
+        index=205,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.VENANTONIO_CANALS_RINGMASTER,
+        index=206,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.VENANTONIO_CANALS_COMPLETE_CUTSCENE,
+        index=207,
+        type=SACLocationType.CUTSCENE,
+    ),
+))

@@ -53,7 +53,7 @@ on:
           - rac_size_matters_psp
           - rac_odd_couple
           - dynamicpine
-          - secret_agent_clank
+          - sac
 
       mod_files:
         description: |

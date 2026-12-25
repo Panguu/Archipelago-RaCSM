@@ -1,0 +1,74 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACMissionLocations,
+    SACRatchetChallengeLocations,
+    SACSkillPointLocations,
+    SACTitaniumBoltLocations,
+)
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+REGION = CaseRegion(SACCases.THE_EXERCISE_YARD, (
+    SACLocation(
+        name=SACRatchetChallengeLocations.THE_EXERCISE_YARD_LAST_ONE_PICKED_FOR_DODGEBALL,
+        index=158,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.THE_EXERCISE_YARD_STEEL_IS_STEEL,
+        index=159,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.THE_EXERCISE_YARD_PUMPING_IRON_MOLTEN_IRON,
+        index=160,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.THE_EXERCISE_YARD_GREAT_BALLS_OF_FIRE,
+        index=161,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.THE_EXERCISE_YARD_MEGA_CHALLENGE_PRISON_YARD,
+        index=162,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACTitaniumBoltLocations.THE_EXERCISE_YARD_1,
+        index=163,
+        type=SACLocationType.TITANIUM_BOLT,
+        flag_bit=0,
+    ),
+    SACLocation(
+        name=SACMissionLocations.THE_EXERCISE_YARD_COMPLETE,
+        index=164,
+        type=SACLocationType.CASE_COMPLETE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.THE_EXERCISE_YARD_AND_THE_PASSWORD_IS,
+        index=165,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.THE_EXERCISE_YARD_FIGHT_FOR_SLIM,
+        index=166,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.THE_EXERCISE_YARD_INDIAN_BURN,
+        index=167,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.THE_EXERCISE_YARD_LAW_CANT_TOUCH_ME,
+        index=168,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.THE_EXERCISE_YARD_COMPLETE_CUTSCENE,
+        index=169,
+        type=SACLocationType.CUTSCENE,
+    ),
+))

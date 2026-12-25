@@ -1,0 +1,67 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACGadgetbotChallengeLocations,
+    SACMissionLocations,
+    SACSkillPointLocations,
+)
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+REGION = CaseRegion(SACCases.ROOFTOP_DEATHTRAP, (
+    SACLocation(
+        name=SACGadgetbotChallengeLocations.ROOFTOP_DEATHTRAP_RESCUE_CLANK,
+        index=45,
+        type=SACLocationType.GADGETBOT_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACGadgetbotChallengeLocations.ROOFTOP_DEATHTRAP_WORKING_DOWN,
+        index=46,
+        type=SACLocationType.GADGETBOT_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACGadgetbotChallengeLocations.ROOFTOP_DEATHTRAP_GREAT_DIVIDE,
+        index=47,
+        type=SACLocationType.GADGETBOT_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.ROOFTOP_DEATHTRAP_COMPLETE,
+        index=48,
+        type=SACLocationType.CASE_COMPLETE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.ROOFTOP_DEATHTRAP_GET_A_CLUE,
+        index=49,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.ROOFTOP_DEATHTRAP_FREE_AGENT_CLANK,
+        index=50,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.ROOFTOP_DEATHTRAP_THE_HALLS_OF_ASYANICA,
+        index=51,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.ROOFTOP_DEATHTRAP_SPEED_DEMON,
+        index=52,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.ROOFTOP_DEATHTRAP_PERFECT_CHROME_FINISH,
+        index=53,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.ROOFTOP_DEATHTRAP_ENTER_CUTSCENE,
+        index=54,
+        type=SACLocationType.CUTSCENE,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.ROOFTOP_DEATHTRAP_RESCURE_CLANK_CUTSCENE,
+        index=55,
+        type=SACLocationType.CUTSCENE,
+    ),
+))

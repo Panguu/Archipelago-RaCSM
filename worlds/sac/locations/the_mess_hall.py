@@ -1,0 +1,89 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACMissionLocations,
+    SACRatchetChallengeLocations,
+    SACSkillPointLocations,
+    SACTitaniumBoltLocations,
+)
+from worlds.sac.rules import ProgressiveWrenchRule
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+REGION = CaseRegion(
+    SACCases.THE_MESS_HALL,
+    (
+        SACLocation(
+            name=SACRatchetChallengeLocations.THE_MESS_HALL_NAILS_FOR_BREAKFAST,
+            index=96,
+            type=SACLocationType.RATCHET_CHALLENGE,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACRatchetChallengeLocations.THE_MESS_HALL_TYHRRANOID_RECYCLING,
+            index=97,
+            type=SACLocationType.RATCHET_CHALLENGE,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACRatchetChallengeLocations.THE_MESS_HALL_ITS_RAINING_PHLEGM_HALLELUJAH,
+            index=98,
+            type=SACLocationType.RATCHET_CHALLENGE,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACRatchetChallengeLocations.THE_MESS_HALL_MEATLOAF_TUESDAYS,
+            index=99,
+            type=SACLocationType.RATCHET_CHALLENGE,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACRatchetChallengeLocations.THE_MESS_HALL_MEGA_CHALLENGE_CAFETERIA,
+            index=100,
+            type=SACLocationType.RATCHET_CHALLENGE,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACTitaniumBoltLocations.THE_MESS_HALL_1,
+            index=101,
+            type=SACLocationType.TITANIUM_BOLT,
+            rule=ProgressiveWrenchRule(),
+            flag_bit=0,
+        ),
+        SACLocation(
+            name=SACMissionLocations.THE_MESS_HALL_COMPLETE,
+            index=102,
+            type=SACLocationType.CASE_COMPLETE,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACMissionLocations.THE_MESS_HALL_NO_TIME_FOR_SECONDS,
+            index=103,
+            type=SACLocationType.MISSION,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACMissionLocations.THE_MESS_HALL_THE_LUNCH_MENU_FOREVER,
+            index=104,
+            type=SACLocationType.MISSION,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACSkillPointLocations.THE_MESS_HALL_EMPTY_THE_WARRENS,
+            index=105,
+            type=SACLocationType.SKILL_POINT,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACSkillPointLocations.THE_MESS_HALL_ANTAEUS,
+            index=106,
+            type=SACLocationType.SKILL_POINT,
+            rule=ProgressiveWrenchRule(),
+        ),
+        SACLocation(
+            name=SACCutsceneLocations.THE_MESS_HALL_ENTER_CUTSCENE,
+            index=107,
+            type=SACLocationType.CUTSCENE,
+        ),
+    ),
+)

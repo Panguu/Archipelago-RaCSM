@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         options:
-          - secret_agent_clank
+          - sac
       prerelease:
         description: "Is this a pre-release?"
         type: boolean
@@ -41,11 +41,11 @@ jobs:
         shell: bash
         run: |
           case "${{ github.event.inputs.world }}" in
-            secret_agent_clank)
-              echo "world_folder=worlds/secret_agent_clank"                  >> "$GITHUB_OUTPUT"
-              echo "apworld_file=secret_agent_clank.apworld"                 >> "$GITHUB_OUTPUT"
+            sac)
+              echo "world_folder=worlds/sac"                                 >> "$GITHUB_OUTPUT"
+              echo "apworld_file=sac.apworld"                                >> "$GITHUB_OUTPUT"
               echo "game_name=Secret Agent Clank"                            >> "$GITHUB_OUTPUT"
-              echo "tag_prefix=secret-agent-clank/v"                         >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=sac-v"                                        >> "$GITHUB_OUTPUT"
               echo "display_name=Secret Agent Clank"                         >> "$GITHUB_OUTPUT"
               ;;
           esac
@@ -86,7 +86,6 @@ jobs:
           pip install pytest pytest-xdist
 
       - name: Run tests
-        if: github.event.inputs.world != 'secret_agent_clank'
         shell: bash
         run: |
           test_dir="${{ needs.config.outputs.world_folder }}/test"

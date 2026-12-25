@@ -1,0 +1,102 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACMissionLocations,
+    SACPickups,
+    SACRatchetChallengeLocations,
+    SACSkillPointLocations,
+    SACTitaniumBoltLocations,
+    SACVendor,
+)
+from worlds.sac.rules import ProgressiveChallengeModeRule, VendorCaseRule
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+_VENDOR = VendorCaseRule(SACCases.MAX_SECURITY_CELLS)
+_CHALLENGE_VENDOR = _VENDOR & ProgressiveChallengeModeRule()
+
+REGION = CaseRegion(SACCases.MAX_SECURITY_CELLS, (
+    SACLocation(
+        name=SACPickups.MAX_SECURITY_CELLS_SHARDGUN,
+        index=29,
+        type=SACLocationType.RATCHET_WEAPON,
+    ),
+    SACLocation(
+        name=SACPickups.MAX_SECURITY_CELLS_WALLOPER,
+        index=30,
+        type=SACLocationType.RATCHET_WEAPON,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.MAX_SECURITY_CELLS_KARMIC_BREAKDOWN,
+        index=31,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.MAX_SECURITY_CELLS_NO_SHELTER,
+        index=32,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.MAX_SECURITY_CELLS_PAST_DUE,
+        index=33,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.MAX_SECURITY_CELLS_SPEAK_SOFTLY_AND,
+        index=34,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACRatchetChallengeLocations.MAX_SECURITY_CELLS_MEGA_CHALLENGE_CELLBLOCK,
+        index=35,
+        type=SACLocationType.RATCHET_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACTitaniumBoltLocations.MAX_SECURITY_CELLS_1,
+        index=36,
+        type=SACLocationType.TITANIUM_BOLT,
+        flag_bit=0,
+    ),
+    SACLocation(
+        name=SACMissionLocations.MAX_SECURITY_CELLS_COMPLETE,
+        index=37,
+        type=SACLocationType.CASE_COMPLETE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.MAX_SECURITY_CELLS_LIFE_IN_PRISON,
+        index=38,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.MAX_SECURITY_CELLS_CONSECUTIVE_LIFE_SENTENCES,
+        index=39,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.MAX_SECURITY_CELLS_STAINLESS_STEEL,
+        index=40,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.MAX_SECURITY_CELLS_PLAYING_WITH_FIRE,
+        index=41,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.MAX_SECURITY_CELLS_ENTER_CUTSCENE,
+        index=42,
+        type=SACLocationType.CUTSCENE,
+    ),
+    SACLocation(
+        name=SACVendor.MAX_SECURITY_CELLS_TITAN_SHARD_CANNON,
+        index=43,
+        type=SACLocationType.TITAN_VENDOR,
+        rule=_CHALLENGE_VENDOR,
+    ),
+    SACLocation(
+        name=SACVendor.MAX_SECURITY_CELLS_TITAN_MARAUDER,
+        index=44,
+        type=SACLocationType.TITAN_VENDOR,
+        rule=_CHALLENGE_VENDOR,
+    ),
+))

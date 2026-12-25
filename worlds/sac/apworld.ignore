@@ -1,0 +1,18 @@
+# CI reads this file; the release workflow appends it to .apignore for "Build APWorlds".
+
+# Tests and dev files
+/test/
+/pypine/test/
+/pypine/pyproject.toml
+/apworld.ignore
+.ruff_cache
+*.pyc
+.git
+.gitignore
+
+# Game files and build output must never ship
+*.iso
+*.rel
+*.apsac
+*.apworld
+/build/

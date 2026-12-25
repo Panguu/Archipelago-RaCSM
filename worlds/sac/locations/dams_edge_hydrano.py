@@ -1,0 +1,77 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACMissionLocations,
+    SACSkillPointLocations,
+    SACSpecialChallengeLocations,
+)
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+REGION = CaseRegion(SACCases.DAMS_EDGE_HYDRANO, (
+    SACLocation(
+        name=SACSpecialChallengeLocations.DAMS_EDGE_HYDRANO_VEHICLE_CHASING_A_LEAD,
+        index=293,
+        type=SACLocationType.SPECIAL_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACSpecialChallengeLocations.DAMS_EDGE_HYDRANO_VEHICLE_RUSH_HOUR,
+        index=294,
+        type=SACLocationType.SPECIAL_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACSpecialChallengeLocations.DAMS_EDGE_HYDRANO_VEHICLE_DRIVING_TEST,
+        index=295,
+        type=SACLocationType.SPECIAL_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.DAMS_EDGE_HYDRANO_COMPLETE,
+        index=296,
+        type=SACLocationType.CASE_COMPLETE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.DAMS_EDGE_HYDRANO_SHIP_S_SIGNAL,
+        index=297,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.DAMS_EDGE_HYDRANO_FOLLOW_THAT_CAR,
+        index=298,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.DAMS_EDGE_HYDRANO_THE_DRIFT_KING,
+        index=299,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.DAMS_EDGE_HYDRANO_YEEE_HAAAAAW,
+        index=300,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.DAMS_EDGE_HYDRANO_OFFENSIVE_DRIVER,
+        index=301,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.DAMS_EDGE_HYDRANO_SLIPPERY_SLOPE,
+        index=302,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.DAMS_EDGE_HYDRANO_RING_AROUND_THE_ROSIE,
+        index=303,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.DAMS_EDGE_HYDRANO_ENTER_CUTSCENE,
+        index=304,
+        type=SACLocationType.CUTSCENE,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.DAMS_EDGE_HYDRANO_COMPLETE_CUTSCENE,
+        index=305,
+        type=SACLocationType.CUTSCENE,
+    ),
+))

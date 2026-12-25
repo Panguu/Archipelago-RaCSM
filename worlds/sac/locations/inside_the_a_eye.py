@@ -1,0 +1,63 @@
+from worlds.sac.constants import (
+    SACCases,
+    SACCutsceneLocations,
+    SACGadgetbotChallengeLocations,
+    SACKeycardLocations,
+    SACMissionLocations,
+    SACSkillPointLocations,
+)
+
+from .model import CaseRegion, SACLocation, SACLocationType
+
+REGION = CaseRegion(SACCases.INSIDE_THE_A_EYE, (
+    SACLocation(
+        name=SACSkillPointLocations.GALACTIC_BOLT_RESERVE_VAULT_VAULT,
+        index=231,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACGadgetbotChallengeLocations.INSIDE_THE_A_EYE_VAULTBREAKERS,
+        index=232,
+        type=SACLocationType.GADGETBOT_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACGadgetbotChallengeLocations.INSIDE_THE_A_EYE_DARK_HELMET,
+        index=233,
+        type=SACLocationType.GADGETBOT_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACGadgetbotChallengeLocations.INSIDE_THE_A_EYE_GO_LONG,
+        index=234,
+        type=SACLocationType.GADGETBOT_CHALLENGE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.INSIDE_THE_A_EYE_COMPLETE,
+        index=235,
+        type=SACLocationType.CASE_COMPLETE,
+    ),
+    SACLocation(
+        name=SACMissionLocations.INSIDE_THE_A_EYE_PAYBACK_S_A_PUNCH,
+        index=236,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACMissionLocations.INSIDE_THE_A_EYE_MYE_MYNDE_IS_GOING,
+        index=237,
+        type=SACLocationType.MISSION,
+    ),
+    SACLocation(
+        name=SACSkillPointLocations.INSIDE_THE_A_EYE_DIA_DE_LOS_MUERTOS,
+        index=238,
+        type=SACLocationType.SKILL_POINT,
+    ),
+    SACLocation(
+        name=SACCutsceneLocations.INSIDE_THE_A_EYE_COMPLETE_CUTSCENE,
+        index=239,
+        type=SACLocationType.CUTSCENE,
+    ),
+    SACLocation(
+        name=SACKeycardLocations.BLUE_KEYCARD,
+        index=240,
+        type=SACLocationType.KEYCARD,
+    ),
+))

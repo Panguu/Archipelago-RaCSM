@@ -1,0 +1,118 @@
+from BaseClasses import ItemClassification
+from worlds.sac.constants import EQUIPMENT_BY_NAME, SACClankWeapons, SACProgressiveClankWeapons
+
+from .model import SACItemData
+
+CLANK_WEAPON_ITEMS: tuple[SACItemData, ...] = (
+    SACItemData(
+        name=SACClankWeapons.THROWTIE,
+        index=17,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.CUFFLINK,
+        index=18,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.TANGLEVINE,
+        index=19,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.FLAMETHROWERPEN,
+        index=20,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.HOLOKNUCKLES,
+        index=21,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.SUPERKICK,
+        index=22,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.KICKBLAST,
+        index=23,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.LIGHTNINGUMBRELLA,
+        index=24,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACClankWeapons.KICKSPLOSION,
+        index=25,
+        classification=ItemClassification.progression,
+    ),
+)
+
+PROGRESSIVE_CLANK_WEAPON_ITEMS: tuple[SACItemData, ...] = (
+    SACItemData(
+        name=SACProgressiveClankWeapons.THROWTIE,
+        index=97,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACProgressiveClankWeapons.CUFFLINK,
+        index=98,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACProgressiveClankWeapons.TANGLEVINE,
+        index=99,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACProgressiveClankWeapons.FLAMETHROWERPEN,
+        index=100,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACProgressiveClankWeapons.HOLOKNUCKLES,
+        index=101,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=SACProgressiveClankWeapons.LIGHTNINGUMBRELLA,
+        index=102,
+        classification=ItemClassification.progression,
+    ),
+)
+
+PROTO_ITEMS: tuple[SACItemData, ...] = (
+    SACItemData(
+        name=EQUIPMENT_BY_NAME[SACClankWeapons.THROWTIE].titan_item,
+        index=111,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=EQUIPMENT_BY_NAME[SACClankWeapons.CUFFLINK].titan_item,
+        index=112,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=EQUIPMENT_BY_NAME[SACClankWeapons.TANGLEVINE].titan_item,
+        index=113,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=EQUIPMENT_BY_NAME[SACClankWeapons.FLAMETHROWERPEN].titan_item,
+        index=114,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=EQUIPMENT_BY_NAME[SACClankWeapons.HOLOKNUCKLES].titan_item,
+        index=115,
+        classification=ItemClassification.progression,
+    ),
+    SACItemData(
+        name=EQUIPMENT_BY_NAME[SACClankWeapons.LIGHTNINGUMBRELLA].titan_item,
+        index=116,
+        classification=ItemClassification.progression,
+    ),
+)
